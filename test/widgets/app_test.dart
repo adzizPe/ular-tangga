@@ -1,0 +1,823 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ular_tangga/ads/ads.dart';
+import 'package:ular_tangga/core/assets/art.dart';
+import 'package:ular_tangga/game/board/board.dart';
+import 'package:ular_tangga/game/models/match_state.dart';
+import 'package:ular_tangga/main.dart';
+import 'package:ular_tangga/multiplayer/api.dart';
+import 'package:ular_tangga/multiplayer/session.dart';
+import 'package:ular_tangga/screens/gameplay/game.dart';
+import 'package:ular_tangga/screens/online_lobby/lobby.dart';
+import 'package:ular_tangga/services/audio/sound.dart';
+import 'package:ular_tangga/services/storage/settings.dart';
+import 'package:ular_tangga/services/storage/attendance.dart';
+import 'package:ular_tangga/widgets/player_card.dart';
+
+const shot = ValueKey('shot');
+
+void checkFourSeats(WidgetTester t, {int self = 0}) {
+  expect(find.byTooltip('Emote lainnya'), findsNothing);
+  for (final e in emotes) {
+    expect(find.byTooltip(e), findsNothing);
+  }
+  final cards = t.widgetList<PlayerCard>(find.byType(PlayerCard)).toList();
+  expect(cards.map((card) => card.seat).toSet(), {0, 1, 2, 3});
+  final board = t.getRect(
+    find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is BoardPainter,
+    ),
+  );
+  for (final card in cards) {
+    final bounds = t.getRect(find.byWidget(card));
+    final index = (card.seat - self) % 4;
+    expect(bounds.overlaps(board), isFalse);
+    expect(bounds.center.dy < board.center.dy, index == 1 || index == 2);
+    expect(bounds.center.dx < board.center.dx, index < 2);
+    expect(bounds.size, t.getSize(find.byType(PlayerCard).first));
+    final button = t.getRect(find.byKey(card.origin));
+    expect(button.shortestSide, greaterThanOrEqualTo(48));
+    expect(bounds.contains(button.center), isTrue);
+  }
+}
+
+class _NoSession extends Fake implements Vault {
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String? value) async {}
+}
+
+class _RoomFixture extends Fake implements Api {
+  int rolls = 0;
+  @override
+  Future<Json> request(String path, String token, [Json? body]) async {
+    if (path.contains('social')) return {'events': []};
+    if (body?['action'] == 'roll') rolls++;
+    final playing = body?['action'] == 'start' || rolls > 0;
+    final game = MatchState([25, 38, 46, 15], turn: 2);
+    return {
+      'code': 'A1B2C3D4E5',
+      'capacity': 4,
+      'hostSeat': 2,
+      'seat': 2,
+      'revision': playing ? 2 + rolls : 1,
+      'serverTime': 1000 + 30000 * rolls,
+      'expiresAt': 300000,
+      'status': playing ? 'playing' : 'lobby',
+      'reason': '',
+      'deadline': playing ? 61000 + 30000 * rolls : null,
+      'members': [
+        for (final (i, name) in ['Raka', 'Intan', 'Ayu', 'Bagas'].indexed)
+          {'name': name, 'seat': i, 'ready': true, 'connected': true},
+      ],
+      'game': playing ? (rolls > 0 ? game.roll(2) : game).toJson() : null,
+    };
+  }
+
+  @override
+  void close() {}
+}
+
+Future<void> screenshot(
+  WidgetTester tester,
+  String name, {
+  bool settle = true,
+}) async {
+  if (Platform.environment['SNAKES_SHOTS'] != '1') return;
+  if (settle) await tester.pumpAndSettle();
+  final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(shot));
+  await tester.runAsync(() async {
+    final img = await box.toImage(pixelRatio: 1);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    await Directory('.work/shots').create(recursive: true);
+    await File(
+      '.work/shots/$name.png',
+    ).writeAsBytes(data!.buffer.asUint8List());
+    img.dispose();
+  });
+}
+
+Future<(Ads, Textures)> setup(
+  WidgetTester t, {
+  int? attended,
+  String origin = '',
+}) async {
+  // Layanan Play tidak berjalan di lingkungan tes widget.
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(UpdateGate.channel, (_) async => 0);
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(UpdateGate.channel, null),
+  );
+  final today = DateTime.now();
+  SharedPreferences.setMockInitialValues({
+    Attendance.storageKey: attended == null
+        ? [Attendance.dateKey(today)]
+        : [
+            for (int i = attended; i > 0; i--)
+              Attendance.dateKey(
+                DateTime(today.year, today.month, today.day - i),
+              ),
+          ],
+  });
+  final ads = Ads(
+    Sound(Settings(await SharedPreferences.getInstance())),
+    Config(origin: origin),
+  );
+  final textures = Textures();
+  await t.runAsync(textures.load);
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = const Size(390, 844);
+  addTearDown(t.view.reset);
+  return (ads, textures);
+}
+
+Future<void> loadImages(WidgetTester tester) async {
+  final ctx = tester.element(find.byType(Scaffold).first);
+  await tester.runAsync(() async {
+    final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+    await Future.wait(
+      assets
+          .listAssets()
+          .where((name) => name != confetti && name.startsWith('assets/images'))
+          .expand<ImageProvider>(
+            (name) => [
+              AssetImage(name),
+              if (name.contains('/popup/')) ExactAssetImage(name, scale: 4),
+            ],
+          )
+          .map((image) => precacheImage(image, ctx)),
+    );
+  });
+  await tester.pumpAndSettle();
+}
+
+Future<void> gameScreen(
+  WidgetTester t,
+  Ads ads,
+  Textures textures,
+  MatchState game, {
+  Mode mode = Mode.local,
+  int die = 5,
+}) async {
+  await t.pumpWidget(
+    RepaintBoundary(
+      key: shot,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Fredoka'),
+        home: Game(
+          ads: ads,
+          textures: textures,
+          mode: mode,
+          initial: game,
+          die: () => die,
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await (FontLoader(
+      'MaterialIcons',
+    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    for (final (name, path) in [
+      ('Fredoka', 'fredoka'),
+      ('Lilita', 'lilitaone'),
+      ('Jost', 'jost-variable'),
+      ('Cormorant', 'cormorant-garamond-bold'),
+      ('Barlow', 'barlow-condensed-bold'),
+    ]) {
+      await (FontLoader(
+        name,
+      )..addFont(rootBundle.load('assets/fonts/$path.ttf'))).load();
+    }
+  });
+  test('absensi satu kali per tanggal dan hadiah tetap tersimpan', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = await SharedPreferences.getInstance();
+    final calendar = Attendance(db);
+    final first = DateTime(2026, 12, 25);
+    expect(
+      await Future.wait([calendar.record(first), calendar.record(first)]),
+      [true, false],
+    );
+    expect(await calendar.record(DateTime(2026, 12, 25, 23, 59)), false);
+    expect(await calendar.record(DateTime(2026, 12, 24)), false);
+    for (int index = 1; index < 14; index++) {
+      expect(calendar.earned, false);
+      expect(await calendar.record(DateTime(2026, 12, 26 + index)), true);
+    }
+    final restored = Attendance(db);
+    expect(restored.earned, true);
+    expect(restored.count, 14);
+    expect(await restored.record(DateTime(2027, 2, 1)), false);
+    expect(restored.count, 14);
+  });
+
+  for (final day in [1, 8, 14]) {
+    testWidgets('absensi hari $day, buka otomatis sekali dan akses kalender', (
+      t,
+    ) async {
+      final (ads, tex) = await setup(t, attended: day - 1);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      expect(find.text('Absensi harian'), findsOneWidget);
+      expect(find.text('Hari 1–7'), findsOneWidget);
+      expect(find.text('Hari 8–14'), findsOneWidget);
+      expect(
+        find.text('Lencana emas terbuka!'),
+        day == 14 ? findsOneWidget : findsNothing,
+      );
+      expect(ads.menu, false);
+      await screenshot(t, 'absen-$day');
+      await t.tap(find.text(day == 14 ? 'Lihat di menu' : 'Kembali ke menu'));
+      await t.pumpAndSettle();
+      final button = find.byTooltip('Absensi harian');
+      expect(t.getCenter(button).dx, lessThan(60));
+      expect(t.getCenter(button).dy, lessThan(60));
+      expect(
+        find.byTooltip('Penjaga Rimba'),
+        day == 14 ? findsOneWidget : findsNothing,
+      );
+      if (day == 14) await screenshot(t, 'lencana');
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(state);
+      }
+      await t.pumpAndSettle();
+      expect(find.text('Absensi harian'), findsNothing);
+      await t.tap(button);
+      await t.pumpAndSettle();
+      expect(find.text('Absensi harian'), findsOneWidget);
+      expect(Attendance(ads.sound.settings.db).count, day);
+      for (final size in [const Size(320, 568), const Size(568, 320)]) {
+        t.view.physicalSize = size;
+        t.platformDispatcher.textScaleFactorTestValue = 1.7;
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+      t.platformDispatcher.clearTextScaleFactorTestValue();
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+  testWidgets('ketukan memberi bunyi dan panel tampil pada frame pertama', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(Sound.channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(Sound.channel, null));
+    await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
+    await loadImages(t);
+    await t.tap(find.text('Bantuan'));
+    await t.pump();
+    expect(find.text('Cara bermain'), findsOneWidget);
+    expect(
+      calls.where((c) => c.method == 'play' && c.arguments == 'click'),
+      hasLength(1),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tutup'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Vs Komputer'));
+    await t.pumpAndSettle();
+    expect(ads.sound.game, true);
+    await t.tap(find.byTooltip('Menu Utama'));
+    await t.pumpAndSettle();
+    expect(ads.sound.game, false);
+    expect(
+      calls.where((c) => c.method == 'sync').map((c) => c.arguments['game']),
+      containsAllInOrder([false, true, false]),
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('splash memuat judul dan indikator', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      const RepaintBoundary(
+        key: shot,
+        child: MaterialApp(debugShowCheckedModeBanner: false, home: Splash()),
+      ),
+    );
+    final ctx = t.element(find.byType(Scaffold));
+    await t.runAsync(
+      () => precacheImage(
+        AssetImage(imagePath('mainmenu/judul-ular-tangga')),
+        ctx,
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 425));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await screenshot(t, 'splash', settle: false);
+    await t.pumpWidget(const SizedBox());
+  });
+  if (Platform.environment['SNAKES_DEMO'] == '1') {
+    testWidgets('klip gerak dari kartu hingga bonus', (t) async {
+      final (ads, tex) = await setup(t);
+      await gameScreen(t, ads, tex, MatchState([20, 11, 10, 8]), die: 6);
+      await loadImages(t);
+      Directory('.work/klip').createSync(recursive: true);
+      await t.pump(const Duration(seconds: 27));
+      expect(find.text('3 dtk'), findsOneWidget);
+      for (int i = 0; i < 240; i++) {
+        await t.pump(const Duration(microseconds: 33333));
+        await screenshot(t, '../klip/$i', settle: false);
+      }
+      expect(find.text('Dadu 6 - Main lagi!'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      tex.dispose();
+      ads.dispose();
+    });
+  }
+  testWidgets('pembaruan wajib saat Play menawarkan versi berikutnya', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    int next = 2;
+    bool opened = false;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(UpdateGate.channel, (call) async {
+      if (call.method == 'store') {
+        opened = true;
+        return true;
+      }
+      return next;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(UpdateGate.channel, null),
+    );
+    await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
+    await loadImages(t);
+    expect(find.text('Pembaruan wajib'), findsOneWidget);
+    await screenshot(t, 'update');
+    await t.tap(find.text('Perbarui sekarang'));
+    expect(opened, true);
+    next = 0;
+    await t.tap(find.text('Periksa lagi'));
+    await t.pumpAndSettle();
+    expect(find.text('Pembaruan wajib'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets('aset runtime tersedia dan seluruh gambar bisa didekode', (
+    t,
+  ) async {
+    final entries =
+        jsonDecode(File('tool/assets.json').readAsStringSync()) as Map;
+    expect(entries.length, 74);
+    await t.runAsync(() async {
+      for (final key in entries.keys) {
+        if (key.endsWith('confetti-loop.webp') ||
+            key.endsWith('.mp4') ||
+            key.contains('/pawns/') ||
+            key.contains('/avatars/') ||
+            key.endsWith('efek-menang.mp3')) {
+          continue;
+        }
+        final data = await rootBundle.load(key);
+        expect(data.lengthInBytes, greaterThan(0));
+        if (key.startsWith('assets/images/')) {
+          final codec = await ui.instantiateImageCodec(
+            Uint8List.sublistView(data),
+          );
+          final frame = await codec.getNextFrame();
+          expect(frame.image.width, greaterThan(0));
+          frame.image.dispose();
+          codec.dispose();
+        }
+      }
+    });
+  });
+  testWidgets(
+    'usia anak tidak memicu iklan dan kegagalan konfigurasi online tidak mengunci menu',
+    (t) async {
+      final (ads, tex) = await setup(t, origin: 'http://invalid.test');
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      await t.tap(find.bySemanticsLabel('Main Online'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'usia');
+      await t.enterText(find.byType(TextField), '10');
+      await t.tap(find.text('Lanjutkan'));
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.adult, false);
+      expect(ads.consented, false);
+      expect(find.textContaining('belum dikonfigurasi'), findsOneWidget);
+      await screenshot(t, 'tanpa-server');
+      await t.tap(find.text('Menu Utama'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('Vs Komputer'));
+      await t.pumpAndSettle();
+      expect(find.byType(PlayerCard), findsNWidgets(2));
+      await screenshot(t, 'komputer');
+      expect(find.byType(MenuBanner), findsNothing);
+    },
+  );
+  testWidgets(
+    'menu offline, bantuan, suara, empat pemain, simpan dan kembali',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      expect(find.bySemanticsLabel('Main Online'), findsNothing);
+      expect(identical(tex.load(), tex.load()), isTrue);
+      await screenshot(t, 'menu');
+      expect(find.byType(MenuBanner), findsNothing);
+      await t.tap(find.text('Pengaturan'));
+      await t.pumpAndSettle();
+      expect(find.text('Usia pemain'), findsNothing);
+      expect(find.textContaining('Lisensi'), findsNothing);
+      final studio = find.text('Azurium Digital Studio');
+      expect(studio, findsOneWidget);
+      expect(t.getCenter(studio).dx, closeTo(195, 1));
+      await screenshot(t, 'pengaturan');
+      await t.tap(find.text('Kebijakan privasi'));
+      await t.pumpAndSettle();
+      expect(find.text('azuriumstudio@gmail.com'), findsOneWidget);
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Selesai'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bantuan'));
+      await t.pumpAndSettle();
+      expect(find.text('Cara bermain'), findsOneWidget);
+      await screenshot(t, 'bantuan');
+      await t.tap(find.text('Tutup'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Suara'));
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.effects, false);
+      await t.tap(find.bySemanticsLabel('Satu HP'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('4'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'jumlah');
+      await t.tap(find.text('Mulai baru'));
+      await t.pumpAndSettle();
+      expect(find.byType(PlayerCard), findsNWidgets(4));
+      checkFourSeats(t);
+      await screenshot(t, 'empat');
+      await t.tap(find.byTooltip('Emote Pemain 4'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('tertawa').last);
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widgetList<PlayerCard>(find.byType(PlayerCard))
+            .singleWhere((c) => c.seat == 3)
+            .emote,
+        'tertawa',
+      );
+      await screenshot(t, 'reaksi');
+      await t.pump(const Duration(seconds: 3));
+      await t.tap(find.byTooltip('Emote Pemain 1'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'emote');
+      await t.tap(find.byTooltip('Tutup'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Pengaturan'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'pengaturan-main');
+      await t.tap(find.text('Reset permainan'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'reset');
+      await t.tap(find.text('Batal'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Selesai'));
+      await t.pumpAndSettle();
+      for (final size in [
+        const Size(320, 568),
+        const Size(412, 915),
+        const Size(768, 1024),
+        const Size(844, 390),
+        const Size(568, 320),
+        const Size(1366, 768),
+      ]) {
+        t.view.physicalSize = size;
+        t.view.padding = const FakeViewPadding(
+          top: 24,
+          bottom: 18,
+          left: 6,
+          right: 6,
+        );
+        t.platformDispatcher.textScaleFactorTestValue = 1.7;
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(
+          t.getSize(find.byType(PlayerCard).first).height,
+          greaterThan(48),
+        );
+        checkFourSeats(t);
+        await screenshot(t, 'papan-${size.width.toInt()}');
+      }
+      t.view.resetPadding();
+      t.platformDispatcher.clearTextScaleFactorTestValue();
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Lempar'));
+      await t.tap(find.text('Lempar'));
+      await t.pump();
+      expect(ads.sound.settings.load(Mode.local)?.rolls, 1);
+      await t.pump(const Duration(milliseconds: 650));
+      await screenshot(t, 'dadu', settle: false);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Menu Utama'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Lanjutkan'), findsOneWidget);
+      await screenshot(t, 'lanjutkan');
+      await t.tap(find.textContaining('Lanjutkan'));
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.load(Mode.local)?.rolls, 1);
+      expect(find.byType(MenuBanner), findsNothing);
+    },
+  );
+  testWidgets('keempat kartu tetap pada tempatnya saat berganti giliran', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(t, ads, tex, MatchState([9, 18, 36, 51]), die: 2);
+    await loadImages(t);
+    for (final seat in [0, 1, 2, 3]) {
+      checkFourSeats(t);
+      final active = t
+          .widgetList<PlayerCard>(find.byType(PlayerCard))
+          .singleWhere((c) => c.onRoll != null);
+      expect(active.seat, seat);
+      await screenshot(t, 'giliran-${seat + 1}');
+      await t.tap(find.byKey(active.origin));
+      await t.pump();
+      expect(
+        t
+            .widgetList<PlayerCard>(find.byType(PlayerCard))
+            .any((c) => c.onRoll != null),
+        isFalse,
+      );
+      await t.pumpAndSettle();
+    }
+    expect(ads.sound.settings.load(Mode.local)!.turn, 0);
+    await t.pumpWidget(const SizedBox());
+    await gameScreen(
+      t,
+      ads,
+      tex,
+      MatchState([37, 54, 67, 96], turn: 3),
+      die: 4,
+    );
+    await t.tap(find.text('Lempar'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 4));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 70)),
+    );
+    await t.pump(const Duration(milliseconds: 60));
+    expect(find.text('Pemain 4 menang!'), findsOneWidget);
+    checkFourSeats(t);
+    await loadImages(t);
+    await screenshot(t, 'menang-empat', settle: false);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
+  });
+  testWidgets(
+    'online empat pemain mempertahankan kartu sendiri di kiri bawah',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      await ads.sound.settings.change('adult', true);
+      final fixture = _RoomFixture();
+      final online = Online(fixture, _NoSession(), automatic: false);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      Navigator.of(t.element(find.byType(Scaffold))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Lobby(ads, tex, createOnline: () => online),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, 'Ayu');
+      await t.tap(find.text('4'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'online');
+      await t.tap(find.text('Buat ruang'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'lobi');
+      await t.tap(find.text('Mulai'));
+      await t.pumpAndSettle();
+      checkFourSeats(t, self: 2);
+      expect(find.text('Ayu (Kamu)'), findsOneWidget);
+      expect(find.text('Lempar'), findsOneWidget);
+      expect(find.byTooltip('Gabung suara'), findsOneWidget);
+      expect(
+        t
+            .widgetList<PlayerCard>(find.byType(PlayerCard))
+            .singleWhere((card) => card.onEmote != null)
+            .seat,
+        2,
+      );
+      expect(find.text('30 dtk'), findsOneWidget);
+      await screenshot(t, 'online-empat');
+      for (final size in [
+        const Size(320, 568),
+        const Size(568, 320),
+        const Size(844, 390),
+      ]) {
+        t.view.physicalSize = size;
+        t.view.padding = const FakeViewPadding(
+          top: 24,
+          bottom: 18,
+          left: 6,
+          right: 6,
+        );
+        await t.pumpAndSettle();
+        checkFourSeats(t, self: 2);
+        expect(t.takeException(), isNull);
+      }
+      await t.pump(const Duration(seconds: 30));
+      await t.pumpAndSettle();
+      expect(fixture.rolls, 1);
+      expect(online.room!.game!.turn, 3);
+      await t.pump(const Duration(seconds: 31));
+      expect(fixture.rolls, 1);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets('batas 30 detik, ketukan manual, jeda dan giliran berikutnya', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(t, ads, tex, MatchState.start(4), die: 2);
+    await loadImages(t);
+    expect(find.text('30 dtk'), findsOneWidget);
+    await t.pump(const Duration(seconds: 29));
+    expect(find.text('1 dtk'), findsOneWidget);
+    expect(ads.sound.settings.load(Mode.local), isNull);
+    await t.pump(const Duration(seconds: 1));
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 1);
+    expect(ads.policy.actions, 0);
+    expect(find.text('Lempar'), findsNothing);
+    await t.pumpAndSettle();
+    expect(find.text('30 dtk'), findsOneWidget);
+    await t.pump(const Duration(seconds: 29));
+    await t.tap(find.text('Lempar'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 2);
+    expect(ads.policy.actions, 1);
+    await t.pump(const Duration(seconds: 10));
+    await t.tap(find.byTooltip('Pengaturan'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 40));
+    await t.tap(find.text('Selesai'));
+    await t.pumpAndSettle();
+    expect(find.text('20 dtk'), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pump(const Duration(seconds: 35));
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 2);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(seconds: 20));
+    await t.pumpAndSettle();
+    expect(ads.sound.settings.load(Mode.local)!.turn, 3);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
+  });
+  testWidgets('lempar otomatis angka enam memberi 30 detik baru', (t) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(t, ads, tex, MatchState.start(2), die: 6);
+    await t.pump(const Duration(seconds: 30));
+    await t.pumpAndSettle();
+    expect(ads.sound.settings.load(Mode.local)!.turn, 0);
+    expect(find.text('Dadu 6 - Main lagi!'), findsOneWidget);
+    expect(find.text('30 dtk'), findsOneWidget);
+    await t.pump(const Duration(seconds: 29));
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 1);
+    await t.pump(const Duration(seconds: 1));
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 2);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
+  });
+  testWidgets('dua dan tiga pemain serta bonus empat pemain', (t) async {
+    final (ads, tex) = await setup(t);
+    for (final n in [2, 3, 4]) {
+      await gameScreen(t, ads, tex, MatchState.start(n), die: 6);
+      await loadImages(t);
+      expect(find.byType(PlayerCard), findsNWidgets(n));
+      if (n < 4) {
+        final b = t.getCenter(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is BoardPainter,
+          ),
+        );
+        for (final c in t.widgetList<PlayerCard>(find.byType(PlayerCard))) {
+          expect(t.getCenter(find.byWidget(c)).dy < b.dy, c.seat == 1);
+        }
+        await screenshot(t, n == 2 ? 'dua' : 'tiga');
+      } else {
+        await t.tap(find.text('Lempar'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 1710));
+        await screenshot(t, 'enam', settle: false);
+        await t.pumpAndSettle();
+        checkFourSeats(t);
+        expect(find.text('Dadu 6 - Main lagi!'), findsOneWidget);
+        await screenshot(t, 'bonus');
+      }
+      await t.pumpWidget(const SizedBox());
+    }
+    tex.dispose();
+    ads.dispose();
+  });
+  testWidgets(
+    'pantulan, bonus, CPU otomatis setelah resume dan penyimpanan terpisah',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      await gameScreen(t, ads, tex, MatchState([96, 0]), die: 6);
+      await t.tap(find.text('Lempar'));
+      await t.pumpAndSettle();
+      expect(find.text('Dadu 6 - Main lagi!'), findsOneWidget);
+      expect(ads.sound.settings.load(Mode.local)!.positions.first, 98);
+      await t.pumpWidget(const SizedBox());
+      await gameScreen(
+        t,
+        ads,
+        tex,
+        MatchState([0, 96], turn: 1),
+        mode: Mode.cpu,
+        die: 5,
+      );
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await t.pump(const Duration(seconds: 2));
+      expect(ads.sound.settings.load(Mode.cpu), isNull);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump(const Duration(milliseconds: 960));
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.load(Mode.cpu)!.positions.last, 81);
+      expect(ads.sound.settings.load(Mode.local)!.positions.first, 98);
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpWidget(const SizedBox());
+      tex.dispose();
+      ads.dispose();
+    },
+  );
+  testWidgets('menang setelah gerak akhir, lalu main lagi tanpa iklan', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(t, ads, tex, MatchState([96, 0]), die: 4);
+    await loadImages(t);
+    await t.tap(find.text('Lempar'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 1460));
+    expect(find.text('Main Lagi'), findsNothing);
+    await t.pump();
+    await t.pump(const Duration(seconds: 4));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 70)),
+    );
+    await t.pump(const Duration(milliseconds: 60));
+    expect(find.text('Pemain 1 menang!'), findsOneWidget);
+    await loadImages(t);
+    await screenshot(t, 'menang', settle: false);
+    await t.tap(find.text('Main Lagi'));
+    await t.pumpAndSettle();
+    expect(ads.sound.settings.load(Mode.local)!.rolls, 0);
+    expect(find.text('Lempar'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
+  });
+}

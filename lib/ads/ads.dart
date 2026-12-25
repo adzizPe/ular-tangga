@@ -1,0 +1,324 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import '../services/audio/sound.dart';
+import 'policy.dart';
+
+class Config {
+  Config({this.banner = '', this.interstitial = '', this.origin = ''});
+  final String banner, interstitial, origin;
+  static Future<Config> read() async {
+    if (!kReleaseMode) {
+      return Config(
+        banner: 'ca-app-pub-3940256099942544/9214589741',
+        interstitial: 'ca-app-pub-3940256099942544/1033173712',
+        origin: const String.fromEnvironment('SNAKES_ORIGIN'),
+      );
+    }
+    final values = await Sound.channel.invokeListMethod<String>('config');
+    if (values == null || values.length != 3) return Config();
+    return Config(
+      banner: values.first,
+      interstitial: values[1],
+      origin: values.last,
+    );
+  }
+}
+
+class Ads extends ChangeNotifier {
+  Ads(this.sound, this.config, {this.loadInterstitial = InterstitialAd.load});
+  final Future<void> Function({
+    required String adUnitId,
+    required AdRequest request,
+    required InterstitialAdLoadCallback adLoadCallback,
+  })
+  loadInterstitial;
+  final Sound sound;
+  final Config config;
+  final _clock = Stopwatch()..start();
+  late final policy = AdPolicy(() => _clock.elapsed);
+  bool menu = false,
+      foreground = true,
+      consented = false,
+      privacy = false,
+      _busy = false,
+      _loading = false,
+      _alive = true;
+  int _generation = 0;
+  bool get allowMenu =>
+      menu && foreground && consented && !policy.showing && _alive;
+  InterstitialAd? _cached;
+  Duration? _loaded;
+  void _audio(bool state) {
+    sound.ad = state;
+    sound.sync();
+  }
+
+  bool _eligible(int gen) =>
+      _alive && gen == _generation && sound.settings.adult == true;
+  void consent() {
+    if (!menu ||
+        !foreground ||
+        _busy ||
+        sound.settings.adult != true ||
+        config.banner.isEmpty ||
+        consented) {
+      return;
+    }
+    _busy = true;
+    final gen = _generation;
+    try {
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        ConsentRequestParameters(),
+        () async {
+          if (!_eligible(gen) || !menu || !foreground) {
+            _busy = false;
+            return;
+          }
+          _audio(true);
+          try {
+            await ConsentForm.loadAndShowConsentFormIfRequired((error) {
+              _audio(false);
+              if (error != null) {
+                _busy = false;
+                return;
+              }
+              unawaited(_finish(gen));
+            });
+          } catch (_) {
+            _audio(false);
+            _busy = false;
+          }
+        },
+        (_) {
+          _busy = false;
+        },
+      );
+    } catch (_) {
+      _busy = false;
+    }
+  }
+
+  Future<void> _finish(int gen) async {
+    try {
+      if (!_eligible(gen)) return;
+      privacy =
+          await ConsentInformation.instance
+              .getPrivacyOptionsRequirementStatus() ==
+          PrivacyOptionsRequirementStatus.required;
+      if (!await ConsentInformation.instance.canRequestAds() ||
+          !_eligible(gen)) {
+        return;
+      }
+      await MobileAds.instance.updateRequestConfiguration(
+        RequestConfiguration(
+          maxAdContentRating: 'G',
+          ageRestrictedTreatment: AgeRestrictedTreatment.unspecified,
+        ),
+      );
+      if (!_eligible(gen)) return;
+      await MobileAds.instance.initialize();
+      if (_eligible(gen)) {
+        consented = true;
+        preload();
+      }
+    } catch (_) {
+      consented = false;
+    } finally {
+      _busy = false;
+      if (_alive) notifyListeners();
+    }
+  }
+
+  Future<void> options() async {
+    if (!privacy || _busy) return;
+    reset();
+    _busy = true;
+    _audio(true);
+    final gen = _generation;
+    try {
+      await ConsentForm.showPrivacyOptionsForm((error) {
+        _audio(false);
+        if (error == null) {
+          unawaited(_finish(gen));
+        } else {
+          _busy = false;
+        }
+      });
+    } catch (_) {
+      _busy = false;
+      _audio(false);
+    }
+  }
+
+  void reset() {
+    _generation++;
+    _cached?.dispose();
+    _cached = null;
+    consented = false;
+    if (_alive) notifyListeners();
+  }
+
+  Future<void> preload() async {
+    if (_loading ||
+        !consented ||
+        !foreground ||
+        _cached != null ||
+        policy.showing) {
+      return;
+    }
+    final gen = _generation;
+    _loading = true;
+    try {
+      await loadInterstitial(
+        adUnitId: config.interstitial,
+        request: const AdRequest(nonPersonalizedAds: true),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            _loading = false;
+            if (!_eligible(gen) || !consented) {
+              ad.dispose();
+              return;
+            }
+            _cached = ad;
+            _loaded = _clock.elapsed;
+          },
+          onAdFailedToLoad: (_) {
+            _loading = false;
+          },
+        ),
+      );
+    } catch (_) {
+      _loading = false;
+    }
+  }
+
+  void proceed({required bool localResult, required VoidCallback next}) {
+    if (policy.showing) return;
+    final ad = _cached;
+    if (!policy.take(
+      localResult: localResult,
+      foreground: foreground,
+      ready:
+          consented &&
+          ad != null &&
+          _clock.elapsed - _loaded! < const Duration(minutes: 55),
+    )) {
+      if (_loaded != null &&
+          _clock.elapsed - _loaded! >= const Duration(minutes: 55)) {
+        _cached?.dispose();
+        _cached = null;
+      }
+      next();
+      return;
+    }
+    _cached = null;
+    _audio(true);
+    bool done = false;
+    void finish() {
+      if (done) return;
+      done = true;
+      policy.dismiss();
+      ad?.dispose();
+      _audio(false);
+      if (_alive) next();
+    }
+
+    try {
+      ad!.fullScreenContentCallback = FullScreenContentCallback(
+        onAdDismissedFullScreenContent: (_) => finish(),
+        onAdFailedToShowFullScreenContent: (_, _) => finish(),
+      );
+      ad.show().catchError((Object _) => finish());
+    } catch (_) {
+      finish();
+    }
+  }
+
+  @override
+  void dispose() {
+    _alive = false;
+    reset();
+    super.dispose();
+  }
+}
+
+class MenuBanner extends StatefulWidget {
+  const MenuBanner(this.ads, this.width, {super.key});
+  final Ads ads;
+  final int width;
+  @override
+  State<MenuBanner> createState() => _MenuBannerState();
+}
+
+class _MenuBannerState extends State<MenuBanner> {
+  BannerAd? _ad;
+  bool loaded = false;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final size = await AdSize.getLargeAnchoredAdaptiveBannerAdSize(
+        widget.width,
+      );
+      if (size == null || !mounted || !widget.ads.allowMenu) return;
+      _ad = BannerAd(
+        size: size,
+        adUnitId: widget.ads.config.banner,
+        request: const AdRequest(nonPersonalizedAds: true),
+        listener: BannerAdListener(
+          onAdLoaded: (ad) {
+            if (!mounted || !widget.ads.allowMenu || ad != _ad) {
+              ad.dispose();
+              return;
+            }
+            setState(() => loaded = true);
+          },
+          onAdFailedToLoad: (ad, _) {
+            ad.dispose();
+            if (mounted) {
+              setState(() {
+                _ad = null;
+                loaded = false;
+              });
+            }
+          },
+        ),
+      );
+      setState(() {});
+      await _ad!.load();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _ad?.dispose();
+          _ad = null;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ad?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ad = _ad;
+    if (ad == null || !widget.ads.allowMenu) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: SizedBox(
+        width: ad.size.width.toDouble(),
+        height: ad.size.height.toDouble(),
+        child: loaded ? AdWidget(ad: ad) : null,
+      ),
+    );
+  }
+}

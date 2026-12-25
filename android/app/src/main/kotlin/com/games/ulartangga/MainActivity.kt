@@ -1,0 +1,58 @@
+package com.games.ulartangga
+
+import android.content.Intent
+import android.net.Uri
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
+import io.flutter.embedding.android.FlutterActivity
+
+class MainActivity : FlutterActivity() {
+    private val sound by lazy { GameAudio(this) }
+
+    override fun configureFlutterEngine(engine: io.flutter.embedding.engine.FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        @Suppress("DEPRECATION")
+        val screen = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        val mode = screen?.mode
+        val hz = screen?.supportedModes
+            ?.filter { mode != null && it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight && it.refreshRate <= 121f }
+            ?.maxOfOrNull { it.refreshRate }
+        if (mode != null && hz != null && hz > mode.refreshRate) {
+            window.attributes = window.attributes.apply { preferredRefreshRate = hz }
+        }
+        io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/play")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "check" -> AppUpdateManagerFactory.create(this).appUpdateInfo
+                        .addOnSuccessListener { info ->
+                            result.success(when (info.updateAvailability()) {
+                                UpdateAvailability.UPDATE_AVAILABLE, UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS -> info.availableVersionCode()
+                                UpdateAvailability.UPDATE_NOT_AVAILABLE -> 0
+                                else -> null
+                            })
+                        }
+                        .addOnFailureListener { result.success(null) }
+                    "store" -> {
+                        val url = "https://play.google.com/store/apps/details?id=$packageName"
+                        val opened = runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.android.vending"))
+                        }.recoverCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        result.success(opened.isSuccess)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/audio")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "config" -> return@setMethodCallHandler result.success(listOf(BuildConfig.BANNER, BuildConfig.INTERSTITIAL, BuildConfig.ORIGIN))
+                    "sync" -> sound.sync(call.argument<Boolean>("music")==true, call.argument<Boolean>("effects")==true, call.argument<Boolean>("game")==true)
+                    "play" -> sound.play(call.arguments as String)
+                    else -> return@setMethodCallHandler result.notImplemented()
+                }
+                result.success(null)
+            }
+    }
+    override fun onPause() { sound.sync(false,false); super.onPause() }
+    override fun onDestroy() { sound.release(); super.onDestroy() }
+}

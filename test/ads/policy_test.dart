@@ -1,0 +1,158 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:ular_tangga/ads/policy.dart';
+import 'package:ular_tangga/ads/ads.dart';
+import 'package:ular_tangga/services/audio/sound.dart';
+import 'package:ular_tangga/services/storage/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class TestAd extends Fake implements InterstitialAd {
+  @override
+  FullScreenContentCallback<InterstitialAd>? fullScreenContentCallback;
+  int shown = 0, disposed = 0;
+  bool fail = false;
+  @override
+  Future<void> show() async {
+    shown++;
+    if (fail) throw StateError('Gagal ditampilkan');
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed++;
+  }
+}
+
+void main() {
+  test('konfigurasi pengujian hanya memakai unit contoh', () async {
+    final config = await Config.read();
+    expect(config.banner, 'ca-app-pub-3940256099942544/9214589741');
+    expect(config.interstitial, 'ca-app-pub-3940256099942544/1033173712');
+  });
+
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'muatan terlambat tidak menampilkan iklan saat bermain atau setelah keluar',
+    () async {
+      SharedPreferences.setMockInitialValues({'adult': true});
+      late InterstitialAdLoadCallback pending;
+      final ads = Ads(
+        Sound(Settings(await SharedPreferences.getInstance())),
+        Config(),
+        loadInterstitial:
+            ({
+              required adUnitId,
+              required request,
+              required adLoadCallback,
+            }) async {
+              pending = adLoadCallback;
+            },
+      );
+      ads.consented = true;
+      ads.policy
+        ..action()
+        ..action();
+      int calls = 0;
+      await ads.preload();
+      ads.proceed(localResult: true, next: () => calls++);
+      final ad = TestAd();
+      pending.onAdLoaded(ad);
+      expect(calls, 1);
+      expect(ad.shown, 0);
+      ads.policy.newMatch();
+      ads.proceed(localResult: false, next: () => calls++);
+      expect(ad.shown, 0);
+      ads.proceed(localResult: true, next: () => calls++);
+      expect(ad.shown, 1);
+      expect(ads.sound.ad, true);
+      ads.proceed(localResult: true, next: () => calls++);
+      ad.fullScreenContentCallback!.onAdDismissedFullScreenContent!(ad);
+      ad.fullScreenContentCallback!.onAdDismissedFullScreenContent!(ad);
+      expect(calls, 3);
+      expect(ads.sound.ad, false);
+      expect(ad.disposed, 1);
+      await ads.preload();
+      ads.dispose();
+      final lateAd = TestAd();
+      pending.onAdLoaded(lateAd);
+      expect(lateAd.disposed, 1);
+      expect(lateAd.shown, 0);
+    },
+  );
+  test('gagal tampil memulihkan audio dan meneruskan satu aksi', () async {
+    SharedPreferences.setMockInitialValues({'adult': true});
+    final ad = TestAd()..fail = true;
+    final ads = Ads(
+      Sound(Settings(await SharedPreferences.getInstance())),
+      Config(),
+      loadInterstitial:
+          ({
+            required adUnitId,
+            required request,
+            required adLoadCallback,
+          }) async {
+            adLoadCallback.onAdLoaded(ad);
+          },
+    );
+    ads.consented = true;
+    ads.policy
+      ..action()
+      ..action();
+    await ads.preload();
+    int calls = 0;
+    ads.proceed(localResult: true, next: () => calls++);
+    await Future<void>.delayed(Duration.zero);
+    expect(ads.sound.ad, false);
+    expect(calls, 1);
+    expect(ad.disposed, 1);
+    ads.dispose();
+  });
+  test('hanya jeda hasil lokal, sekali, 15 detik DAN dua aksi', () {
+    int ms = 0;
+    final p = AdPolicy(() => Duration(milliseconds: ms));
+    bool take({bool local = true, bool foreground = true, bool ready = true}) =>
+        p.take(localResult: local, foreground: foreground, ready: ready);
+    p
+      ..action()
+      ..action();
+    expect(take(local: false), false);
+    expect(take(foreground: false), false);
+    expect(take(), true);
+    expect(take(), false);
+    p.dismiss();
+    ms = 14999;
+    p
+      ..newMatch()
+      ..action()
+      ..action();
+    expect(take(), false);
+    ms = 15000;
+    expect(take(), false);
+    p.newMatch();
+    expect(take(), true);
+    p.dismiss();
+    ms = 30000;
+    p
+      ..newMatch()
+      ..action();
+    expect(take(), false);
+    p
+      ..newMatch()
+      ..action();
+    expect(take(ready: false), false);
+    expect(take(), false);
+  });
+  test('tanpa izin atau iklan siap, aksi lanjut langsung sekali', () async {
+    SharedPreferences.setMockInitialValues({});
+    final ads = Ads(
+      Sound(Settings(await SharedPreferences.getInstance())),
+      Config(),
+    );
+    int calls = 0;
+    ads.proceed(localResult: true, next: () => calls++);
+    expect(calls, 1);
+    expect(ads.allowMenu, false);
+    expect(ads.sound.ad, false);
+    ads.dispose();
+  });
+}

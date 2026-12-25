@@ -1,0 +1,68 @@
+name: ular_tangga
+description: Ular Tangga dari Azurium Digital Studio untuk Android.
+publish_to: none
+version: 8.0.1+1
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.38.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shared_preferences: ^2.5.3
+  flutter_secure_storage: ^10.0.0
+  google_mobile_ads: '>=7.0.0 <10.0.0'
+  flutter_webrtc: ^1.2.0
+  uuid: ^4.5.1
+  vector_math: ^2.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/audio/bgm/
+    - assets/audio/sfx/dice.mp3
+    - assets/audio/sfx/efekpion.mp3
+    - assets/audio/sfx/confetti-pop-sound.mp3
+    - assets/audio/sfx/click.wav
+    - assets/images/backgrounds/
+    - assets/images/mainmenu/
+    - assets/images/board/
+    - assets/images/snakes/
+    - assets/images/ladders/
+    - assets/images/buttons/
+    - assets/images/dice/
+    - assets/images/karakter.png
+    - assets/images/Piala.png
+    - assets/images/piala-confetti.webp
+    - assets/images/emoji/
+    - assets/images/popup/
+    - assets/images/icons/
+    - assets/licenses/
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/fredoka.ttf
+    - family: Lilita
+      fonts:
+        - asset: assets/fonts/lilitaone.ttf
+    - family: Jost
+      fonts:
+        - asset: assets/fonts/jost-variable.ttf
+    - family: Cormorant
+      fonts:
+        - asset: assets/fonts/cormorant-garamond-bold.ttf
+          weight: 700
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/barlow-condensed-bold.ttf
+          weight: 700
