@@ -1,6 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:google_mobile_ads/google_mobile_ads.dart'
+    show
+        ConsentInformation,
+        ConsentRequestParameters,
+        OnConsentInfoUpdateSuccessListener,
+        OnConsentInfoUpdateFailureListener;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
@@ -47,6 +54,15 @@ void checkFourSeats(WidgetTester t, {int self = 0}) {
   }
 }
 
+class _PendingConsent extends Fake implements ConsentInformation {
+  @override
+  void requestConsentInfoUpdate(
+    ConsentRequestParameters params,
+    OnConsentInfoUpdateSuccessListener successListener,
+    OnConsentInfoUpdateFailureListener failureListener,
+  ) {}
+}
+
 class _NoSession extends Fake implements Vault {
   @override
   Future<String?> read() async => null;
@@ -63,7 +79,7 @@ class _RoomFixture extends Fake implements Api {
     final playing = body?['action'] == 'start' || rolls > 0;
     final game = MatchState([25, 38, 46, 15], turn: 2);
     return {
-      'code': 'A1B2C3D4E5',
+      'code': '12345678',
       'capacity': 4,
       'hostSeat': 2,
       'seat': 2,
@@ -151,6 +167,15 @@ Future<void> loadImages(WidgetTester tester) async {
           .expand<ImageProvider>(
             (name) => [
               AssetImage(name),
+              if (name.contains('/emoji/'))
+                ResizeImage(AssetImage(name), width: 160),
+              if (name.contains('/dice/') || name.contains('/store/'))
+                ResizeImage(AssetImage(name), width: 96),
+              if (name.contains('/store/') ||
+                  name.contains('/Latar/') ||
+                  name.contains('backgrounds/') ||
+                  name.contains('/dice/'))
+                ResizeImage(AssetImage(name), width: 156),
               if (name.contains('/popup/')) ExactAssetImage(name, scale: 4),
             ],
           )
@@ -240,20 +265,18 @@ void main() {
       expect(find.text('Hari 1–7'), findsOneWidget);
       expect(find.text('Hari 8–14'), findsOneWidget);
       expect(
-        find.text('Lencana emas terbuka!'),
+        find.text('Hadiah hari ke-14 terbuka!'),
         day == 14 ? findsOneWidget : findsNothing,
       );
       expect(ads.menu, false);
+      expect(ads.sound.settings.wallet.cards, day == 14 ? 1 : 0);
       await screenshot(t, 'absen-$day');
-      await t.tap(find.text(day == 14 ? 'Lihat di menu' : 'Kembali ke menu'));
+      await t.tap(find.text('Kembali ke menu'));
       await t.pumpAndSettle();
       final button = find.byTooltip('Absensi harian');
       expect(t.getCenter(button).dx, lessThan(60));
       expect(t.getCenter(button).dy, lessThan(60));
-      expect(
-        find.byTooltip('Penjaga Rimba'),
-        day == 14 ? findsOneWidget : findsNothing,
-      );
+      expect(find.byTooltip('Informasi'), findsOneWidget);
       if (day == 14) await screenshot(t, 'lencana');
       for (final state in [
         AppLifecycleState.inactive,
@@ -317,32 +340,98 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
   });
-  for (final age in [null, 11, 23]) {
-    testWidgets('privasi menu lokal, usia $age setelah absensi', (t) async {
-      final (ads, tex) = await setup(t, attended: 0, banner: 'demo');
-      await t.pumpWidget(
-        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
-      );
-      await loadImages(t);
-      expect(find.text('Usia pemain'), findsNothing);
-      expect(find.byIcon(Icons.check_rounded), findsNothing);
-      await t.tap(find.text('Kembali ke menu'));
-      await t.pumpAndSettle();
-      expect(find.text('Usia pemain'), findsOneWidget);
-      if (age == null) {
-        await t.tap(find.text('Lewati'));
-      } else {
-        await t.enterText(find.byType(TextField), '$age');
-        await t.tap(find.text('Lanjutkan'));
+  test(
+    'Room privat menolak format salah dan memotong satu kartu hanya saat masuk',
+    () async {
+      final o = Online(_RoomFixture(), _NoSession(), automatic: false);
+      addTearDown(o.dispose);
+      int spent = 0;
+      Future<bool> pay() async {
+        spent++;
+        return true;
       }
-      await t.pumpAndSettle();
-      expect(ads.sound.settings.adult, age != null && age >= 18);
-      expect(ads.allowMenu, false);
-      expect(find.bySemanticsLabel('Main Online'), findsOneWidget);
-      await t.pumpWidget(const SizedBox());
-    });
-  }
 
+      for (final pair in [
+        ('12345678', ''),
+        ('12345678', '12345'),
+        ('AB345678', '12'),
+        ('12345677', '1'),
+      ]) {
+        await o.enter(
+          'join',
+          'Ayu',
+          4,
+          code: pair.$1,
+          password: pair.$2,
+          redeem: pay,
+        );
+        expect(o.room, isNull);
+        expect(spent, 0);
+      }
+      await o.enter(
+        'join',
+        'Ayu',
+        4,
+        code: '12345678',
+        password: '0012',
+        redeem: pay,
+      );
+      expect(o.room?.code, '12345678');
+      await o.enter(
+        'join',
+        'Ayu',
+        4,
+        code: '12345678',
+        password: '0012',
+        redeem: pay,
+      );
+      expect(spent, 1);
+    },
+  );
+  testWidgets('menu tanpa pertanyaan usia dan posisi tombol stabil', (t) async {
+    final previous = ConsentInformation.instance;
+    ConsentInformation.instance = _PendingConsent();
+    addTearDown(() => ConsentInformation.instance = previous);
+    final (ads, tex) = await setup(t, banner: 'demo');
+    await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
+    await loadImages(t);
+    expect(find.text('Usia pemain'), findsNothing);
+    expect(ads.sound.settings.adult, isNull);
+    final tools = t.getRect(find.text('Suara'));
+    expect(tools.bottom, lessThanOrEqualTo(844 - 114));
+    await screenshot(t, 'menu-banner');
+    await t.tap(find.text('Misi'));
+    await t.pumpAndSettle();
+    await screenshot(t, 'misi');
+    await t.tap(find.byTooltip('Tutup'));
+    await t.pumpAndSettle();
+    expect(t.getRect(find.text('Suara')), tools);
+    await t.tap(find.text('Toko'));
+    await t.pumpAndSettle();
+    await screenshot(t, 'toko');
+    for (final tab in ['Latar', 'Dadu']) {
+      await t.tap(find.text(tab));
+      await t.pumpAndSettle();
+      await screenshot(t, 'toko-$tab');
+    }
+    await t.tap(find.byTooltip('Tutup'));
+    await t.pumpAndSettle();
+    final w = ads.sound.settings.wallet;
+    for (int i = 0; i < 175; i++) {
+      await w.finish(cpu: true);
+    }
+    for (int i = 1; i <= 3; i++) {
+      expect(await w.use('b$i'), true);
+      await t.pumpAndSettle();
+      await screenshot(t, 'tema-$i');
+    }
+    await t.tap(find.text('Vs Komputer'));
+    await t.pumpAndSettle();
+    expect(find.byType(PlayerCard), findsNWidgets(2));
+    await screenshot(t, 'tema-main');
+
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets('splash memuat judul dan indikator', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 844);
@@ -418,10 +507,13 @@ void main() {
   ) async {
     final entries =
         jsonDecode(File('tool/assets.json').readAsStringSync()) as Map;
-    expect(entries.length, 74);
+    expect(entries.length, 105);
     await t.runAsync(() async {
       for (final key in entries.keys) {
-        if (key.endsWith('confetti-loop.webp') ||
+        if (key.endsWith('roomcard.png') ||
+            key.contains('Phoenix-Gerhana-dan-3-Latar/') &&
+                !key.contains('/Latar/') ||
+            key.endsWith('confetti-loop.webp') ||
             key.endsWith('.mp4') ||
             key.contains('/pawns/') ||
             key.contains('/avatars/') ||
@@ -452,15 +544,11 @@ void main() {
       await loadImages(t);
       await t.tap(find.bySemanticsLabel('Main Online'));
       await t.pumpAndSettle();
-      await screenshot(t, 'usia');
-      await t.enterText(find.byType(TextField), '10');
-      await t.tap(find.text('Lanjutkan'));
-      await t.pumpAndSettle();
-      expect(ads.sound.settings.adult, false);
+      expect(find.text('Usia pemain'), findsNothing);
       expect(ads.consented, false);
       expect(find.textContaining('belum dikonfigurasi'), findsOneWidget);
       await screenshot(t, 'tanpa-server');
-      await t.tap(find.text('Menu Utama'));
+      await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
       await t.tap(find.bySemanticsLabel('Vs Komputer'));
       await t.pumpAndSettle();
@@ -481,11 +569,21 @@ void main() {
       expect(t.getCenter(find.text('Suara')).dx, closeTo(195, 1));
       await t.tap(find.bySemanticsLabel('Main Online'));
       await t.pumpAndSettle();
-      expect(find.text('Belum tersedia'), findsOneWidget);
-      await screenshot(t, 'online-segera');
-      await t.tap(find.text('Satu HP'));
+      expect(find.text('Buat Room'), findsOneWidget);
+      await screenshot(t, 'buat-room');
+      await t.tap(find.text('Join Room'));
       await t.pumpAndSettle();
-      expect(find.text('Mulai baru'), findsOneWidget);
+      await t.enterText(find.byType(TextField).first, '01a23456789');
+      await t.enterText(find.byType(TextField).last, '1z2345');
+      expect(
+        t.widget<TextField>(find.byType(TextField).first).controller!.text,
+        '01234567',
+      );
+      expect(
+        t.widget<TextField>(find.byType(TextField).last).controller!.text,
+        '1234',
+      );
+      await screenshot(t, 'join-room');
       await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
       expect(identical(tex.load(), tex.load()), isTrue);
@@ -506,14 +604,22 @@ void main() {
       await screenshot(t, 'pengaturan');
       await t.tap(find.text('Cara bermain'));
       await t.pumpAndSettle();
+      expect(find.text('Kebijakan privasi'), findsNothing);
+      expect(find.text('Lisensi perangkat lunak'), findsNothing);
+      await t.tap(find.text('Tutup'));
+      await t.pumpAndSettle();
+      expect(find.text('Gerak ringan'), findsNothing);
+      expect(find.text('Selesai'), findsNothing);
+      await t.tap(find.byTooltip('Tutup'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Informasi'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Kebijakan privasi'));
       await t.pumpAndSettle();
       expect(find.text('azuriumstudio@gmail.com'), findsOneWidget);
       await t.tap(find.byTooltip('Tutup').last);
       await t.pumpAndSettle();
-      await t.tap(find.text('Tutup'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Selesai'));
+      await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
       await t.tap(find.text('Bantuan'));
       await t.pumpAndSettle();
@@ -545,6 +651,13 @@ void main() {
             .emote,
         'tertawa',
       );
+      final bubble = t.getRect(find.bySemanticsLabel('Pemain 4, tertawa'));
+      final sender = t.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is PlayerCard && widget.seat == 3,
+        ),
+      );
+      expect(bubble.bottom, lessThanOrEqualTo(sender.top));
       await screenshot(t, 'reaksi');
       await t.pump(const Duration(seconds: 3));
       await t.tap(find.byTooltip('Emote Pemain 1'));
@@ -560,7 +673,7 @@ void main() {
       await screenshot(t, 'reset');
       await t.tap(find.text('Batal'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Selesai'));
+      await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
       for (final size in [
         const Size(320, 568),
@@ -660,6 +773,9 @@ void main() {
     (t) async {
       final (ads, tex) = await setup(t);
       await ads.sound.settings.change('adult', true);
+      for (int i = 0; i < 5; i++) {
+        await ads.sound.settings.wallet.watch(i);
+      }
       final fixture = _RoomFixture();
       final online = Online(fixture, _NoSession(), automatic: false);
       await t.pumpWidget(
@@ -676,7 +792,8 @@ void main() {
       await t.tap(find.text('4'));
       await t.pumpAndSettle();
       await screenshot(t, 'online');
-      await t.tap(find.text('Buat ruang'));
+      await t.enterText(find.byType(TextField).last, '1234');
+      await t.tap(find.text('Buat dengan 1 kartu'));
       await t.pumpAndSettle();
       await screenshot(t, 'lobi');
       await t.tap(find.text('Mulai'));
@@ -746,7 +863,7 @@ void main() {
     await t.tap(find.byTooltip('Pengaturan'));
     await t.pumpAndSettle();
     await t.pump(const Duration(seconds: 40));
-    await t.tap(find.text('Selesai'));
+    await t.tap(find.byTooltip('Tutup'));
     await t.pumpAndSettle();
     expect(find.text('20 dtk'), findsOneWidget);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

@@ -7,6 +7,7 @@ import '../../game/models/match_state.dart';
 import '../../services/storage/settings.dart';
 import '../../services/storage/attendance.dart';
 import 'attendance_panel.dart';
+import 'shop.dart';
 import '../../widgets/rimba.dart';
 import '../settings/preferences.dart';
 import '../gameplay/game.dart';
@@ -27,7 +28,7 @@ class _MenuState extends State<Menu> {
   late final attendance = Attendance(s.db);
   late final AppLifecycleListener lifecycle;
   bool recording = false;
-  bool askedAge = false;
+
   @override
   void initState() {
     super.initState();
@@ -79,11 +80,19 @@ class _MenuState extends State<Menu> {
       }
     }
     if (!mounted || busy || !ads.foreground) return;
+    if (attendance.earned && s.wallet['day14'] == 0) {
+      final ok = await s.wallet.attendanceBonus();
+      if (!mounted || busy) return;
+      if (!ok && s.wallet['day14'] == 0) {
+        notice(
+          context,
+          'Hadiah belum tersimpan. Buka kalender untuk mencoba lagi.',
+        );
+        return;
+      }
+    }
     if (show) {
       await _calendar();
-    } else if (!askedAge && s.adult == null && ads.config.banner.isNotEmpty) {
-      askedAge = true;
-      await _open(() => ageScreen(context, ads));
     } else {
       ads.consent();
     }
@@ -109,13 +118,11 @@ class _MenuState extends State<Menu> {
   }
 
   Future<void> _mode(Mode mode, {bool resume = false}) async {
-    if (mode == Mode.online && ads.config.origin.isEmpty) {
-      final choice = await dialog<Mode>(context, const _OnlinePreview());
-      if (mounted && choice != null) await _mode(choice);
-      return;
-    }
     try {
-      if (!widget.textures.ready) await widget.textures.load();
+      final skin = s.wallet['d'];
+      if (!widget.textures.readyFor(skin)) {
+        await widget.textures.load(skin);
+      }
     } catch (_) {
       if (mounted) {
         notice(context, 'Papan belum siap. Ketuk lagi untuk mencoba.');
@@ -124,7 +131,6 @@ class _MenuState extends State<Menu> {
     }
     if (!mounted) return;
     if (mode == Mode.online) {
-      if (s.adult == null) await ageScreen(context, ads);
       if (!mounted) return;
       await Navigator.push(
         context,
@@ -313,6 +319,8 @@ class _MenuState extends State<Menu> {
                 ])
                   _CarvedButton(key, title, () => _open(() => _mode(mode))),
                 const SizedBox(height: 8),
+                ShopLinks(ads, open: _open),
+                gap,
                 _tools(),
               ],
             );
@@ -322,11 +330,18 @@ class _MenuState extends State<Menu> {
                   padding: const EdgeInsets.symmetric(horizontal: 44),
                   child: art(
                     'mainmenu/judul-ular-tangga',
-                    height: min(105, c.maxHeight * .112),
+                    height: min(76, c.maxHeight * .09),
                     label: 'Ular Tangga',
                   ),
                 ),
-                Expanded(child: art('mainmenu/ilustrasi-menu')),
+                Expanded(
+                  child: Center(
+                    child: FractionallySizedBox(
+                      widthFactor: .72,
+                      child: art('mainmenu/ilustrasi-menu'),
+                    ),
+                  ),
+                ),
               ],
             );
             return Stack(
@@ -345,11 +360,11 @@ class _MenuState extends State<Menu> {
                             final w = min(
                               wide ? width * .44 : box.maxWidth,
                               min(
-                                450.0,
+                                350.0,
                                 max(
                                   224.0,
-                                  (box.maxHeight - (show ? 140 : 82)) *
-                                      (wide ? 1.45 : .91),
+                                  (box.maxHeight - (show ? 222 : 162)) *
+                                      (wide ? 1.4 : .82),
                                 ),
                               ),
                             );
@@ -372,7 +387,10 @@ class _MenuState extends State<Menu> {
                             }
                             final height = max(
                               box.maxHeight,
-                              100 + w * 184 / 820 * 3 + 86 + (show ? 64 : 0),
+                              max(92.0, min(76.0, c.maxHeight * .09) + 14) +
+                                  w * 184 / 820 * 3 +
+                                  154 +
+                                  (show ? 64 : 0),
                             );
                             return Center(
                               child: SingleChildScrollView(
@@ -393,11 +411,18 @@ class _MenuState extends State<Menu> {
                         ),
                       ),
                     ),
-                    if (ads.allowMenu && width >= 320 && c.maxHeight >= 320)
-                      MenuBanner(
-                        ads,
-                        width.floor(),
-                        key: ValueKey(width.floor()),
+                    if (width >= 320 &&
+                        c.maxHeight >= 320 &&
+                        ads.config.banner.isNotEmpty)
+                      SizedBox(
+                        height: 114,
+                        child: ads.allowMenu
+                            ? MenuBanner(
+                                ads,
+                                width.floor(),
+                                key: ValueKey(width.floor()),
+                              )
+                            : null,
                       ),
                   ],
                 ),
@@ -409,16 +434,16 @@ class _MenuState extends State<Menu> {
                     () => _visit(tapped: true),
                   ),
                 ),
-                if (attendance.earned)
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: toolButton(
-                      'Penjaga Rimba',
-                      const RangerMedal(),
-                      _calendar,
-                    ),
+
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: toolButton(
+                    'Informasi',
+                    const Icon(Icons.info_outline, color: cream),
+                    () => _open(() => info(context, ads)),
                   ),
+                ),
               ],
             );
           },
@@ -439,93 +464,46 @@ class _CarvedButton extends StatefulWidget {
 class _CarvedButtonState extends State<_CarvedButton> {
   bool pressed = false;
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: widget.title,
-    child: Press(
-      enabled: true,
-      child: InkWell(
-        onTap: widget.onTap,
-        onHighlightChanged: (v) {
-          if (mounted) setState(() => pressed = v);
-        },
-        borderRadius: BorderRadius.circular(50),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: AspectRatio(
-            aspectRatio: 820 / 184,
-            child: art(
-              'buttons/tombol-${widget.asset}-gaya-ukir${pressed ? '-tekan' : ''}',
+  Widget build(BuildContext context) => (Costume.of(context)?.scene ?? 0) > 0
+      ? AspectRatio(
+          aspectRatio: 820 / 184,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: GameButton(
+              widget.title,
+              widget.onTap,
+              icon: switch (widget.asset) {
+                'komputer' => Icons.smart_toy_rounded,
+                'online' => Icons.public,
+                _ => Icons.groups,
+              },
+              skin: widget.asset == 'online'
+                  ? 'tombol-sekunder'
+                  : 'tombol-utama',
             ),
           ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _OnlinePreview extends StatelessWidget {
-  const _OnlinePreview();
-  @override
-  Widget build(BuildContext context) => Panel('Main Online', [
-    SizedBox(
-      height: 100,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const Icon(Icons.public_rounded, size: 98, color: Color(0x667cd9b0)),
-          const Positioned(
-            top: 8,
-            right: 14,
-            child: Icon(Icons.auto_awesome, color: gold, size: 20),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Transform.rotate(angle: -.13, child: avatar(0, 76)),
-              const SizedBox(width: 36),
-              Transform.rotate(angle: .13, child: avatar(2, 76)),
-            ],
-          ),
-          Positioned(
-            bottom: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: pine,
-                border: Border.all(color: gold, width: 2),
-              ),
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: Icon(Icons.hourglass_top_rounded, color: gold, size: 24),
+        )
+      : Semantics(
+          button: true,
+          label: widget.title,
+          child: Press(
+            enabled: true,
+            child: InkWell(
+              onTap: widget.onTap,
+              onHighlightChanged: (v) {
+                if (mounted) setState(() => pressed = v);
+              },
+              borderRadius: BorderRadius.circular(50),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: AspectRatio(
+                  aspectRatio: 820 / 184,
+                  child: art(
+                    'buttons/tombol-${widget.asset}-gaya-ukir${pressed ? '-tekan' : ''}',
+                  ),
+                ),
               ),
             ),
           ),
-        ],
-      ),
-    ),
-    gap,
-    label(
-      'Belum tersedia',
-      style: titleStyle.copyWith(color: gold, fontSize: 25),
-    ),
-    gap,
-    const Text(
-      'Sambil menunggu, tantang komputer atau ajak teman bermain bergantian di satu HP.',
-      textAlign: TextAlign.center,
-    ),
-    const SizedBox(height: 18),
-    GameButton(
-      'Vs Komputer',
-      () => Navigator.pop(context, Mode.cpu),
-      icon: Icons.smart_toy_outlined,
-    ),
-    gap,
-    GameButton(
-      'Satu HP',
-      () => Navigator.pop(context, Mode.local),
-      icon: Icons.groups_rounded,
-      skin: 'tombol-sekunder',
-    ),
-  ]);
+        );
 }

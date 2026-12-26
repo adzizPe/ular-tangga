@@ -111,8 +111,18 @@ class Online extends ChangeNotifier {
     String name,
     int capacity, {
     String code = '',
+    String? password,
+    Future<bool> Function()? redeem,
   }) async {
     if (!active || pending || saved) return;
+    if (password != null &&
+        (!RegExp(r'^[0-9]{1,4}$').hasMatch(password) ||
+            redeem == null ||
+            operation == 'join' && !RegExp(r'^[0-9]{8}$').hasMatch(code))) {
+      error = 'Periksa kode room dan sandi 1–4 digit.';
+      notifyListeners();
+      return;
+    }
     if (name.trim().isEmpty ||
         name.length > 24 ||
         capacity < 2 ||
@@ -140,6 +150,7 @@ class Online extends ChangeNotifier {
         _ => 'rooms',
       };
       final data = await reliable(api, path, _token, {
+        'password': ?password,
         'name': name.trim(),
         'capacity': capacity,
         'token': _token,
@@ -147,6 +158,17 @@ class Online extends ChangeNotifier {
       if (gen != _epoch) return;
       if (operation == 'join' && code != data['code']) {
         throw const ApiError(422);
+      }
+      if (password != null) {
+        final snapshot = Room(data);
+        if (!RegExp(r'^[0-9]{8}$').hasMatch(snapshot.code) ||
+            snapshot.status != 'lobby') {
+          throw const ApiError(422);
+        }
+        if (!await redeem!()) {
+          throw const ApiError(402);
+        }
+        if (gen != _epoch) return;
       }
       _accept(data, animate: false);
       try {

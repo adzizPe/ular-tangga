@@ -35,7 +35,10 @@ class Jungle extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         RepaintBoundary(
-          child: art('backgrounds/latar-permainan', fit: BoxFit.cover),
+          child: art(
+            scenes[Costume.of(context)?.scene ?? 0],
+            fit: BoxFit.cover,
+          ),
         ),
         SafeArea(child: child),
       ],
@@ -43,46 +46,80 @@ class Jungle extends StatelessWidget {
   );
 }
 
-Widget frame(String name, Widget child) {
-  final panel = name == 'panel-kotak', card = name == 'kartu-status';
-  final colors = switch (name) {
-    'tombol-peringatan' => const [Color(0xffb84732), Color(0xff6e2117)],
-    'tombol-utama' ||
-    'pilihan-terpilih' => const [Color(0xff459553), Color(0xff165339)],
-    'tombol-sekunder' ||
-    'input-fokus' => const [Color(0xff26717a), Color(0xff103c4b)],
-    'kartu-status' || 'panel-kotak' => const [
-      Color(0xff21574a),
-      Color(0xff0c342c),
-      Color(0xff07271f),
-    ],
-    _ => const [Color(0xff133d34), Color(0xff092821)],
-  };
-  return CustomPaint(
-    foregroundPainter: _Inlay(panel, card),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: colors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(panel ? 25 : 14),
-        border: Border.all(
-          color: card ? const Color(0xff799164) : gold,
-          width: panel ? 2 : 1,
-        ),
-        boxShadow: const [
-          BoxShadow(color: Color(0x80051914), offset: Offset(0, 3)),
-        ],
+Widget frame(String name, Widget child) => Builder(
+  builder: (context) {
+    final scene = Costume.of(context)?.scene ?? 0;
+    final (high, low, rim) = switch (scene) {
+      1 => (
+        const Color(0xffb33f2b),
+        const Color(0xff380f23),
+        const Color(0xffffc772),
       ),
-      child: child,
-    ),
-  );
-}
+      2 => (
+        const Color(0xff1679a1),
+        const Color(0xff171638),
+        const Color(0xff91ffe8),
+      ),
+      3 => (
+        const Color(0xff863bb6),
+        const Color(0xff1b0a26),
+        const Color(0xffffce65),
+      ),
+      _ => (pine, pine, gold),
+    };
+
+    final panel = name == 'panel-kotak', card = name == 'kartu-status';
+    final colors = switch (name) {
+      'tombol-peringatan' => const [Color(0xffb84732), Color(0xff6e2117)],
+      'tombol-utama' ||
+      'pilihan-terpilih' => const [Color(0xff459553), Color(0xff165339)],
+      'tombol-sekunder' ||
+      'input-fokus' => const [Color(0xff26717a), Color(0xff103c4b)],
+      'kartu-status' || 'panel-kotak' => const [
+        Color(0xff21574a),
+        Color(0xff0c342c),
+        Color(0xff07271f),
+      ],
+      _ => const [Color(0xff133d34), Color(0xff092821)],
+    };
+    return CustomPaint(
+      foregroundPainter: _Inlay(panel, card, scene, rim),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: scene == 0 || name == 'tombol-peringatan'
+                ? colors
+                : panel || card
+                ? [Color.lerp(high, low, .52)!, low]
+                : name == 'tombol-utama'
+                ? [high, Color.lerp(high, low, .6)!]
+                : [Color.lerp(high, low, .24)!, low],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(panel ? 25 : 14),
+          border: Border.all(
+            color: scene != 0
+                ? rim
+                : card
+                ? const Color(0xff799164)
+                : gold,
+            width: panel ? 2 : 1,
+          ),
+          boxShadow: const [
+            BoxShadow(color: Color(0x80051914), offset: Offset(0, 3)),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  },
+);
 
 class _Inlay extends CustomPainter {
-  const _Inlay(this.panel, this.card);
+  const _Inlay(this.panel, this.card, this.scene, this.rim);
+  final int scene;
+  final Color rim;
   final bool panel, card;
   @override
   void paint(Canvas c, Size s) {
@@ -96,6 +133,42 @@ class _Inlay extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..color = const Color(0xff968555),
       );
+    }
+    if (scene != 0) {
+      final p = Paint()..color = rim;
+      final radius = panel ? 10.0 : 6.0;
+      for (final pos in [
+        Offset(radius, radius),
+        Offset(s.width - radius, s.height - radius),
+      ]) {
+        c.save();
+        c.translate(pos.dx, pos.dy);
+        if (scene == 1) {
+          c.drawOval(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: radius,
+              height: radius * 1.5,
+            ),
+            p,
+          );
+        } else if (scene == 2) {
+          c.rotate(.785);
+          c.drawRect(
+            Rect.fromCenter(center: Offset.zero, width: radius, height: radius),
+            p,
+          );
+        } else {
+          c.drawCircle(Offset.zero, radius * .7, p);
+          c.drawCircle(
+            Offset(radius * .26, -radius * .12),
+            radius * .54,
+            Paint()..color = const Color(0xff421657),
+          );
+        }
+        c.restore();
+      }
+      return;
     }
     final leaf = Path()
       ..moveTo(0, 0)
@@ -141,7 +214,8 @@ class _Inlay extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Inlay old) => old.panel != panel || old.card != card;
+  bool shouldRepaint(_Inlay old) =>
+      old.panel != panel || old.card != card || old.scene != scene;
 }
 
 class SoundScope extends InheritedWidget {

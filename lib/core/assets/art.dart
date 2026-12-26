@@ -56,25 +56,47 @@ Future<void> warmArt(BuildContext context) async {
 
 String imagePath(String name) =>
     'assets/images/$name.${name.startsWith('popup/') ? 'png' : 'webp'}';
-Image art(
+const scenes = [
+  'backgrounds/latar-permainan',
+  'Phoenix-Gerhana-dan-3-Latar/Latar/Festival-Lampion',
+  'Phoenix-Gerhana-dan-3-Latar/Latar/Istana-Aurora',
+  'Phoenix-Gerhana-dan-3-Latar/Latar/Menara-Gerhana',
+];
+
+class Costume extends InheritedWidget {
+  const Costume(this.scene, this.dice, {required super.child, super.key});
+  final int scene, dice;
+  static Costume? of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<Costume>();
+  @override
+  bool updateShouldNotify(Costume old) =>
+      old.scene != scene || old.dice != dice;
+}
+
+Widget art(
   String name, {
   double? width,
   double? height,
   BoxFit fit = BoxFit.contain,
   String? label,
-}) => Image.asset(
-  imagePath(name),
-  cacheWidth: name.startsWith('emoji/')
-      ? 160
-      : name.startsWith('dice/')
-      ? 96
-      : null,
-  width: width,
-  height: height,
-  fit: fit,
-  semanticLabel: label,
-  excludeFromSemantics: label == null,
-  gaplessPlayback: true,
+}) => Builder(
+  builder: (context) {
+    final dice = name.startsWith('dice/') ? Costume.of(context)?.dice ?? 0 : 0;
+    return Image.asset(
+      imagePath(dice == 0 ? name : 'store/d$dice-${name.split('-').last}'),
+      cacheWidth: name.startsWith('emoji/')
+          ? 160
+          : name.startsWith('dice/')
+          ? 96
+          : null,
+      width: width,
+      height: height,
+      fit: fit,
+      semanticLabel: label,
+      excludeFromSemantics: label == null,
+      gaplessPlayback: true,
+    );
+  },
 );
 
 class Textures {
@@ -82,10 +104,13 @@ class Textures {
   ui.Image operator [](String key) => _images[key]!;
   bool _disposed = false;
   bool _ready = false;
+  final _skins = <int>{};
+  bool readyFor(int skin) => ready && (skin == 0 || _skins.contains(skin));
   bool get ready => !_disposed && _ready;
-  Future<void>? _loading;
-  Future<void> load() => _loading ??= _decode();
-  Future<void> _decode() async {
+  final _loading = <int, Future<void>>{};
+  Future<void> load([int skin = 0]) =>
+      _loading.putIfAbsent(skin, () => _decode(skin));
+  Future<void> _decode(int skin) async {
     try {
       await Future.wait(
         [
@@ -95,6 +120,8 @@ class Textures {
           'ladders/tangga-kayu',
           sheet,
           for (int i = 1; i <= 6; i++) 'dice/dadu-$i',
+          if (skin != 0)
+            for (int i = 1; i <= 6; i++) 'store/d$skin-$i',
         ].map((key) async {
           if (_images.containsKey(key) || _disposed) return;
           final data = await rootBundle.load(
@@ -104,7 +131,7 @@ class Textures {
             Uint8List.sublistView(data),
             targetWidth: key == sheet
                 ? 384
-                : key.startsWith("dice/")
+                : key.startsWith("dice/") || key.startsWith("store/")
                 ? 128
                 : null,
           );
@@ -120,9 +147,10 @@ class Textures {
           }
         }),
       );
+      _skins.add(skin);
       _ready = true;
     } catch (_) {
-      _loading = null;
+      _loading.remove(skin);
       rethrow;
     }
   }

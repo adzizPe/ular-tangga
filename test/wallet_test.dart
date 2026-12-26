@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ular_tangga/services/storage/wallet.dart';
+
+void main() {
+  test('Misi berulang, duplikasi reward, pembelian dan penyimpanan', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = await SharedPreferences.getInstance();
+    final w = Wallet(db);
+    expect(await w.ticket(), false);
+    expect(await w.use('card'), false);
+    await Future.wait([
+      for (int i = 0; i < 5; i++) w.finish(cpu: true),
+      for (int i = 0; i < 2; i++) w.finish(cpu: false),
+    ]);
+    expect(w.coins, 8);
+    await Future.wait([w.watch(0), w.watch(0)]);
+    expect(w.coins, 9);
+    for (int i = 1; i < 5; i++) {
+      expect(await w.watch(i), true);
+    }
+    expect(w.step, 0);
+    expect(w.coins, 15);
+    expect(w.cards, 1);
+    expect(await w.ticket(), true);
+    expect(await w.ticket(), false);
+    for (int i = 0; i < 10; i++) {
+      await w.finish(cpu: true);
+    }
+    expect(await w.use('b1'), true);
+    expect(w.coins, 0);
+    expect(await w.use('b0'), true);
+    expect(await w.use('b1'), true);
+    final saved = Wallet(db);
+    expect(saved['b'], 1);
+    expect(saved.owns('b1'), true);
+    expect(saved.coins, 0);
+    expect(await saved.grant('receipt_12345', 100), true);
+    expect(await saved.grant('receipt_12345', 100), true);
+    expect(saved.coins, 100);
+    expect(await saved.use('card'), true);
+    expect(saved.cards, 1);
+    expect(await saved.attendanceBonus(), true);
+    expect(await saved.attendanceBonus(), false);
+    expect(saved.cards, 2);
+    expect(await saved.grant('receipt_12345', 500), false);
+    expect(saved.coins, 0);
+  });
+}

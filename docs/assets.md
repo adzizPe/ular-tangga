@@ -85,3 +85,7 @@ Video 4K asli, confetti-loop.webp dan efek-menang.mp3 disimpan di proyek di luar
 ~~~powershell
 ffmpeg -i assets/images/efekconfetti.mp4 -an -vf "fps=24,scale=640:360:flags=lanczos,crop=640:308,format=rgba,colorkey=0x000000:0.055:0.1,format=yuva420p" -c:v libwebp_anim -lossless 0 -quality 78 -compression_level 3 -loop 0 .work/konfeti.webp
 ~~~
+
+## Toko
+
+Bahan tambahan dari pemilik proyek berada di assets/images/Phoenix-Gerhana-dan-3-Latar dan assets/images/roomcard.png. Periksa hak komersial tambahan sebelum rilis. Tiga latar WebP 1080 × 1920 digunakan langsung. Folder store berisi Kartu Room hijau dari sisi kanan dan 18 wajah WebP berukuran 256 × 256. Urutan d1, d2 dan d3 adalah Kitsune, Kraken dan Phoenix Gerhana, dengan akhiran 1 sampai 6 sesuai jumlah mata. Ganti wajah dengan tetap menjaga nomor dan perbarui tool/assets.json. Lembar sumber PNG tidak dibundel ke aplikasi.

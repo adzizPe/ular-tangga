@@ -45,7 +45,7 @@ class MainActivity : FlutterActivity() {
         io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/audio")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "config" -> return@setMethodCallHandler result.success(listOf(BuildConfig.BANNER, BuildConfig.INTERSTITIAL, BuildConfig.ORIGIN))
+                    "config" -> return@setMethodCallHandler result.success(listOf(BuildConfig.BANNER, BuildConfig.INTERSTITIAL, BuildConfig.ORIGIN, BuildConfig.REWARDED))
                     "sync" -> sound.sync(call.argument<Boolean>("music")==true, call.argument<Boolean>("effects")==true, call.argument<Boolean>("game")==true)
                     "play" -> sound.play(call.arguments as String)
                     else -> return@setMethodCallHandler result.notImplemented()

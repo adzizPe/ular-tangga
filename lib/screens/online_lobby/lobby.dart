@@ -8,6 +8,7 @@ import '../../multiplayer/social.dart';
 import '../../services/storage/settings.dart';
 import '../../widgets/rimba.dart';
 import '../gameplay/game.dart';
+import '../main_menu/shop.dart';
 
 class Lobby extends StatefulWidget {
   const Lobby(this.ads, this.textures, {super.key, this.createOnline});
@@ -21,6 +22,8 @@ class Lobby extends StatefulWidget {
 class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   final name = TextEditingController(text: 'Pemain'),
       code = TextEditingController();
+  final password = TextEditingController();
+  bool create = true;
   int count = 2;
   Online? online;
   Social? social;
@@ -80,6 +83,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
     online?.dispose();
     name.dispose();
     code.dispose();
+    password.dispose();
     super.dispose();
   }
 
@@ -93,6 +97,15 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             child: TextField(
               controller: edit,
               maxLength: max,
+              keyboardType: max <= 8
+                  ? TextInputType.number
+                  : TextInputType.text,
+              inputFormatters: max <= 8
+                  ? [FilteringTextInputFormatter.digitsOnly]
+                  : null,
+              obscureText: max == 4,
+              enableSuggestions: false,
+              autocorrect: false,
               textCapitalization: max == 10
                   ? TextCapitalization.characters
                   : TextCapitalization.words,
@@ -110,62 +123,99 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final o = online, r = o?.room;
-    if (o == null) {
-      return Jungle(
-        Panel('Main Online', [
-          const Text(
-            'Alamat server permainan belum dikonfigurasi. Mode komputer dan satu HP tetap tersedia.',
-            textAlign: TextAlign.center,
-          ),
-          gap,
-          GameButton('Menu Utama', () => Navigator.pop(context)),
-        ]),
-      );
-    }
     if (r != null && (r.status == 'playing' || r.status == 'finished')) {
       return Game(
         ads: widget.ads,
         textures: widget.textures,
         mode: Mode.online,
         initial: r.game!,
-        online: o,
+        online: o!,
         social: social,
       );
     }
-    VoidCallback? enter(String op) => o.pending
-        ? null
-        : () => o.enter(
-            op,
-            adult ? name.text : 'Pemain',
-            count,
-            code: code.text.trim().toUpperCase(),
-          );
+    final wallet = widget.ads.sound.settings.wallet;
+    if (r == null && o?.saved != true) {
+      return Jungle(
+        ListenableBuilder(
+          listenable: wallet,
+          builder: (_, child) => Panel('Main Online', [
+            balance(wallet),
+            gap,
+            Row(
+              children: [
+                for (final make in [true, false])
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: GameButton(
+                        make ? 'Buat Room' : 'Join Room',
+                        o?.pending == true
+                            ? null
+                            : () => setState(() {
+                                create = make;
+                                password.clear();
+                              }),
+                        skin: make == create
+                            ? 'tombol-utama'
+                            : 'tombol-sekunder',
+                        icon: make ? Icons.add : Icons.login,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            gap,
+            if (adult) ...[field('Nama samaran', name, 24), gap],
+            if (create) ...[
+              const Text('Kode 8 digit dibuat otomatis oleh server.'),
+              gap,
+              playerCount(count, (n) => setState(() => count = n)),
+            ] else
+              field('Kode room • 8 digit', code, 8),
+            gap,
+            field('Sandi • 1–4 digit', password, 4),
+            gap,
+            const Text(
+              'Satu kartu digunakan setelah berhasil masuk. Mikrofon opsional untuk pemain dewasa.',
+              textAlign: TextAlign.center,
+            ),
+            if (o == null) ...[
+              gap,
+              const Text(
+                'Server belum dikonfigurasi. Kartu tetap aman.',
+                style: TextStyle(color: gold),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            if (o != null && o.error.isNotEmpty)
+              Text(o.error, textAlign: TextAlign.center),
+            gap,
+            GameButton(
+              create ? 'Buat dengan 1 kartu' : 'Gabung dengan 1 kartu',
+              o == null || o.pending || wallet.cards < 1
+                  ? null
+                  : () => o.enter(
+                      create ? 'create' : 'join',
+                      adult ? name.text : 'Pemain',
+                      count,
+                      code: code.text,
+                      password: password.text,
+                      redeem: wallet.ticket,
+                    ),
+            ),
+            if (o?.pending == true) const LinearProgressIndicator(),
+            gap,
+            ShopLinks(widget.ads),
+          ]),
+        ),
+      );
+    }
+    if (o == null) return const SizedBox.shrink();
     return Jungle(
       Panel(r == null ? 'Main Online' : 'Ruang Online', [
         if (o.error.isNotEmpty) ...[
           Text(o.error, textAlign: TextAlign.center),
           gap,
-        ],
-        if (r == null && !o.saved) ...[
-          if (adult) field('Nama pemain', name, 24),
-          const Text(
-            'Gunakan nama samaran. Jangan bagikan informasi pribadi.',
-            textAlign: TextAlign.center,
-          ),
-          gap,
-          playerCount(count, (n) => setState(() => count = n)),
-          gap,
-          GameButton('Buat ruang', enter('create'), icon: Icons.add),
-          gap,
-          GameButton(
-            'Cari lawan',
-            enter('match'),
-            skin: 'tombol-sekunder',
-            icon: Icons.public,
-          ),
-          gap,
-          field('Kode ruang', code, 10),
-          GameButton('Gabung ruang', enter('join')),
         ],
         if (r != null) ...[
           Row(

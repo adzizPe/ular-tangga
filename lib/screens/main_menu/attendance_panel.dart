@@ -40,39 +40,6 @@ class CalendarButton extends StatelessWidget {
   );
 }
 
-class RangerMedal extends StatelessWidget {
-  const RangerMedal({super.key});
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Lencana emas Penjaga Rimba',
-    image: true,
-    child: const SizedBox.square(
-      dimension: 48,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(
-            bottom: 0,
-            child: Icon(Icons.bookmark, color: Color(0xffaf3921), size: 38),
-          ),
-          Positioned(
-            top: 0,
-            child: Icon(
-              Icons.verified_rounded,
-              size: 41,
-              color: Color(0xffffce63),
-            ),
-          ),
-          Positioned(
-            top: 9,
-            child: Icon(Icons.pets_rounded, color: Color(0xff70401d), size: 21),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class AttendancePanel extends StatelessWidget {
   const AttendancePanel(this.attendance, {super.key});
   final Attendance attendance;
@@ -179,18 +146,18 @@ class AttendancePanel extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const RangerMedal(),
+            const Icon(Icons.redeem_rounded, color: gold, size: 42),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    earned ? 'Lencana emas terbuka!' : 'Hadiah hari ke-14',
+                    earned ? 'Hadiah hari ke-14 terbuka!' : 'Hadiah hari ke-14',
                     style: strong.copyWith(color: gold, fontSize: 13),
                   ),
                   Text(
-                    'Penjaga Rimba',
+                    'Hadiah eksklusif dari developer',
                     style: titleStyle.copyWith(fontSize: 21),
                   ),
                 ],
@@ -202,16 +169,12 @@ class AttendancePanel extends StatelessWidget {
       gap,
       Text(
         earned
-            ? 'Lencana emas kini tampil di menu utama.'
-            : 'Kehadiran tercatat otomatis sekali sehari di perangkat ini. Hari yang terlewat tidak menghapus progres.',
+            ? '1 Kartu Room sudah masuk ke saldo. Terima kasih sudah hadir selama 14 hari!'
+            : 'Hadir 14 hari untuk mendapatkan 1 Kartu Room. Absensi otomatis sekali sehari. Hari yang terlewat tidak menghapus progres.',
         textAlign: TextAlign.center,
       ),
       gap,
-      GameButton(
-        earned ? 'Lihat di menu' : 'Kembali ke menu',
-        () => Navigator.pop(context),
-        icon: earned ? Icons.workspace_premium_rounded : null,
-      ),
+      GameButton('Kembali ke menu', () => Navigator.pop(context)),
     ]);
   }
 }

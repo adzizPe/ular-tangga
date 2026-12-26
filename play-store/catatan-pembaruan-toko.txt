@@ -1,0 +1,3 @@
+<id-ID>
+Pilih latar dan dadu di Toko, kumpulkan koin lewat Misi, dan dapatkan Kartu Room dari absensi 14 hari. Menu kini menyediakan ruang untuk banner sejak awal. Emote muncul di atas kartu pemain. Layanan room dan pembelian koin melalui Google Play belum aktif.
+</id-ID>

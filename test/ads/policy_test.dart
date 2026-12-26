@@ -15,6 +15,7 @@ class _OfflineConsent extends Fake implements ConsentInformation {
     OnConsentInfoUpdateSuccessListener successListener,
     OnConsentInfoUpdateFailureListener failureListener,
   ) {
+    expect(params.tagForUnderAgeOfConsent, true);
     requests++;
     failureListener(FormError(errorCode: 2, message: 'Offline'));
   }
@@ -47,16 +48,68 @@ class TestAd extends Fake implements InterstitialAd {
   }
 }
 
+class RewardFixture extends Fake implements RewardedAd {
+  @override
+  FullScreenContentCallback<RewardedAd>? fullScreenContentCallback;
+  bool grant = false;
+  int shown = 0;
+  @override
+  Future<void> show({
+    required OnUserEarnedRewardCallback onUserEarnedReward,
+  }) async {
+    shown++;
+    if (grant) {
+      onUserEarnedReward(this, RewardItem(1, 'coin'));
+    }
+    fullScreenContentCallback!.onAdDismissedFullScreenContent!(this);
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
 void main() {
+  test(
+    'Misi hanya menerima reward dari callback AdMob saat panel aktif',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final fixture = RewardFixture();
+      final ads = Ads(
+        Sound(Settings(await SharedPreferences.getInstance())),
+        await Config.read(),
+        loadReward:
+            ({
+              required adUnitId,
+              required request,
+              required rewardedAdLoadCallback,
+            }) async {
+              expect(request.nonPersonalizedAds, true);
+              rewardedAdLoadCallback.onAdLoaded(fixture);
+            },
+      );
+      addTearDown(ads.dispose);
+      expect(await ads.reward(() => true), false);
+      ads.consented = true;
+      expect(await ads.reward(() => false), false);
+      expect(fixture.shown, 0);
+      expect(await ads.reward(() => true), false);
+      fixture.grant = true;
+      expect(await ads.reward(() => true), true);
+      expect(ads.policy.showing, false);
+      expect(ads.sound.ad, false);
+    },
+  );
+
   test('konfigurasi pengujian hanya memakai unit contoh', () async {
     final config = await Config.read();
+    expect(config.rewarded, 'ca-app-pub-3940256099942544/5224354917');
     expect(config.banner, 'ca-app-pub-3940256099942544/9214589741');
     expect(config.interstitial, 'ca-app-pub-3940256099942544/1033173712');
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'UMP hanya untuk dewasa dan tidak meminta iklan jika belum diizinkan',
+    'UMP aman untuk semua usia dan tidak meminta iklan jika belum diizinkan',
     () async {
       final previous = ConsentInformation.instance;
       final consent = _OfflineConsent();
@@ -67,11 +120,7 @@ void main() {
       final ads = Ads(Sound(settings), await Config.read())..menu = true;
       addTearDown(ads.dispose);
       ads.consent();
-      await settings.change('adult', false);
-      ads.consent();
-      expect(consent.requests, 0);
-      await settings.change('adult', true);
-      ads.consent();
+      expect(settings.adult, isNull);
       await Future<void>.delayed(Duration.zero);
       expect(consent.requests, 1);
       expect(consent.checks, 1);

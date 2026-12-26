@@ -16,11 +16,12 @@ val testing = providers.environmentVariable("ULAR_TANGGA_PLAY_TESTING").orNull =
 val production = propertiesFrom("release.properties")
 val qa = propertiesFrom("testing.properties")
 val testApp = "ca-app-pub-3940256099942544~3347511713"
-// UMP memerlukan ID aplikasi milik studio. Kedua unit QA tetap contoh Google.
+// UMP memerlukan ID aplikasi milik studio. Ketiga unit QA tetap contoh Google.
 val appId = production.getProperty("appId", "")
 val banner = if (testing) "ca-app-pub-3940256099942544/9214589741" else production.getProperty("banner", "")
 val interstitial = if (testing) "ca-app-pub-3940256099942544/1033173712" else production.getProperty("interstitial", "")
-val endpoint = if (testing) "" else production.getProperty("origin", "")
+val rewarded = if (testing) "ca-app-pub-3940256099942544/5224354917" else production.getProperty("rewarded", "")
+val endpoint = if (testing) qa.getProperty("origin","") else production.getProperty("origin", "")
 val offline = production.getProperty("gameMode") == "offline"
 // Gradle langsung tidak selalu menerima flutter.versionName dari Flutter CLI.
 val pubspecVersion = rootProject.file("../pubspec.yaml").readLines()
@@ -29,13 +30,14 @@ val verifyRelease by tasks.registering {
     doLast {
         if (testing) {
             require(appId.matches(Regex("ca-app-pub-[0-9]{16}~[0-9]{10}"))) { "ID aplikasi UMP belum siap." }
+            require(endpoint.isEmpty() || endpoint.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?"))) { "Origin HTTPS pengujian tidak valid." }
             require(qa.getProperty("rightsConfirmedForTesting") == "true") { "Periksa izin aset pengujian." }
         } else {
             val publisher = appId.substringBefore("~")
             require(appId.matches(Regex("ca-app-pub-[0-9]{16}~[0-9]{10}")) && publisher != testApp.substringBefore("~") &&
-                banner != interstitial && listOf(banner, interstitial).all {
+                setOf(banner, interstitial, rewarded).size == 3 && listOf(banner, interstitial, rewarded).all {
                     it.matches(Regex("$publisher/[0-9]{10}"))
-                }) { "Isi tiga ID AdMob produksi aplikasi ini." }
+                }) { "Isi empat ID AdMob produksi aplikasi ini." }
             require(listOf("rightsConfirmed", "audienceReviewed", "unitsVerified").all { production.getProperty(it)=="true" })
                 { "Verifikasi hak aset, audiens, privasi dan unit produksi." }
             if (offline) {
@@ -56,7 +58,8 @@ android {
     namespace = "com.games.ulartangga"
     buildFeatures { buildConfig = true }
     if (testing) {
-        sourceSets.getByName("release").manifest.srcFile("src/testing/AndroidManifest.xml")
+        val profile = if (endpoint.isEmpty()) "testing" else "testingOnline"
+        sourceSets.getByName("release").manifest.srcFile("src/$profile/AndroidManifest.xml")
     } else if (offline) {
         sourceSets.getByName("release").manifest.srcFile("src/offline/AndroidManifest.xml")
     }
@@ -77,7 +80,7 @@ android {
         applicationId = "com.games.ulartangga"
         minSdk = 24
         manifestPlaceholders["adMobAppId"] = testApp
-        for (name in listOf("BANNER", "INTERSTITIAL", "ORIGIN")) buildConfigField("String", name, "\"\"")
+        for (name in listOf("BANNER", "INTERSTITIAL", "ORIGIN", "REWARDED")) buildConfigField("String", name, "\"\"")
         targetSdk = flutter.targetSdkVersion
         versionCode = pubspecVersion[1].toInt()
         versionName = pubspecVersion[0]
@@ -97,6 +100,7 @@ android {
             manifestPlaceholders["adMobAppId"] = appId
             buildConfigField("String","BANNER","\"$banner\"")
             buildConfigField("String","INTERSTITIAL","\"$interstitial\"")
+            buildConfigField("String","REWARDED","\"$rewarded\"")
             buildConfigField("String","ORIGIN","\"$endpoint\"")
         }
     }

@@ -1,0 +1,12 @@
+{
+  "name": "ular-tangga-rooms",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "test": "node --test room.test.mjs",
+    "login": "wrangler login --scopes account:read user:read workers_scripts:write",
+    "status": "wrangler whoami",
+    "verify": "wrangler deploy --dry-run"
+  },
+  "dependencies": {"wrangler": "4.177.0"}
+}

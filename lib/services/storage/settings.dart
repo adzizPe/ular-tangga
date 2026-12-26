@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'wallet.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../game/models/match_state.dart';
@@ -8,6 +9,7 @@ enum Mode { cpu, local, online }
 class Settings extends ChangeNotifier {
   Settings(this.db);
   final SharedPreferences db;
+  late final wallet = Wallet(db);
   bool get music => db.getBool('music') ?? true;
   bool get effects => db.getBool('effects') ?? true;
   bool get light => db.getBool('light') ?? false;

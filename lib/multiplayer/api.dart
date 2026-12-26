@@ -8,7 +8,8 @@ class ApiError implements Exception {
   final int status;
   String get message => switch (status) {
     400 => 'Periksa nama dan kode ruang.',
-    401 || 403 => 'Akses ruang ditolak. Sambungkan kembali.',
+    401 || 403 => 'Akses ditolak. Periksa sandi room atau sambungkan kembali.',
+    402 => 'Kartu Room tidak dapat digunakan.',
     404 => 'Ruang tidak ditemukan atau sudah berakhir.',
     409 => 'Status ruang berubah. Periksa kembali.',
     429 => 'Tunggu sebentar sebelum mencoba lagi.',

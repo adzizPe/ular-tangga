@@ -44,8 +44,10 @@ class CubePainter extends CustomPainter {
     this.progress,
     this.origin,
     this.board,
-    this.destination,
-  ) : super(repaint: progress);
+    this.destination, {
+    this.skin = 0,
+  }) : super(repaint: progress);
+  final int skin;
   final Textures textures;
   final TurnTimeline line;
   final Animation<double> progress;
@@ -98,7 +100,7 @@ class CubePainter extends CustomPainter {
       );
       canvas.drawRect(bounds, Paint()..color = const Color(0xffd7ae65));
       canvas.drawImageRect(
-        textures['dice/dadu-$face'],
+        textures[skin == 0 ? 'dice/dadu-$face' : 'store/d$skin-$face'],
         const Rect.fromLTWH(0, 0, 128, 128),
         bounds,
         Paint()..filterQuality = FilterQuality.medium,
@@ -116,5 +118,5 @@ class CubePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(CubePainter old) => old.line != line;
+  bool shouldRepaint(CubePainter old) => old.line != line || old.skin != skin;
 }

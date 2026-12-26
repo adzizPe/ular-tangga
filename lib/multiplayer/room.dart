@@ -1,6 +1,6 @@
 import '../game/models/match_state.dart';
 
-final codePattern = RegExp(r'^[A-F0-9]{10}$');
+final codePattern = RegExp(r'^(?:[A-F0-9]{10}|[0-9]{8})$');
 typedef Member = ({int seat, String name, bool ready, bool connected});
 
 class Room {

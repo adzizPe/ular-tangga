@@ -156,11 +156,14 @@ class _GameState extends State<Game>
       );
       return;
     }
-    // Server memberi 60 detik. Sinkronkan ambang otomatis dengan waktu server.
+    // Room privat memakai tenggat server langsung. Sesi lama menyediakan cadangan waktu.
     int secondsLeft(int local) {
       final room = online?.room;
       if (room == null) return local;
-      return min(local, max(0, room.seconds - serverReserve));
+      return min(
+        local,
+        max(0, room.seconds - (room.code.length == 8 ? 0 : serverReserve)),
+      );
     }
 
     remaining = secondsLeft(remaining);
@@ -204,6 +207,14 @@ class _GameState extends State<Game>
     if (!automatic) ads.policy.action();
     final next = game.roll(widget.die());
     _save(next);
+    if (next.winner != null &&
+        (widget.mode == Mode.local || next.winner == 0)) {
+      unawaited(
+        settings.wallet.finish(cpu: widget.mode == Mode.cpu).then((ok) {
+          if (mounted && !ok) notice(context, 'Progres misi belum tersimpan.');
+        }),
+      );
+    }
     _begin(next);
   }
 
@@ -332,7 +343,17 @@ class _GameState extends State<Game>
     online?.pause();
     _cancel();
     leaving = true;
-    Navigator.pop(context);
+    if (online == null && game.rolls > 0 && game.winner == null) {
+      ads.policy.action();
+      ads.proceed(
+        localResult: true,
+        next: () {
+          if (mounted) Navigator.pop(context);
+        },
+      );
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   void _result(bool again) {
@@ -404,6 +425,10 @@ class _GameState extends State<Game>
   }
 
   Future<void> _voice() async {
+    if (settings.adult == null) await ageScreen(context, ads);
+    if (!mounted) return;
+    setState(() {});
+    if (settings.adult != true) return;
     final s = social!;
     if (s.speaking) {
       s.toggleMic();
@@ -598,7 +623,7 @@ class _GameState extends State<Game>
 
   Widget _voiceControls() {
     final s = social;
-    if (s == null || settings.adult != true) return const SizedBox.shrink();
+    if (s == null || settings.adult == false) return const SizedBox.shrink();
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
@@ -652,6 +677,7 @@ class _GameState extends State<Game>
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         child: Column(
           children: [
+            if (box.maxHeight >= 310) const SizedBox(height: 32),
             _player(top[column], true, short: short),
             Expanded(child: Center(child: tools)),
             _player(bottom[column], true, short: short),
@@ -772,6 +798,7 @@ class _GameState extends State<Game>
                       () => _bounds(origins[t.move.player]).center,
                       () => _bounds(board),
                       const Offset(.5, .5),
+                      skin: Costume.of(context)?.dice ?? 0,
                     ),
                   ),
                 ),

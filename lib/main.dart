@@ -1,3 +1,4 @@
+import 'services/billing.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -57,7 +58,7 @@ class _BootState extends State<Boot> {
     try {
       final results = await Future.wait<Object?>([
         initialize().then((app) async {
-          await app.textures.load();
+          await app.textures.load(app.ads.sound.settings.wallet['d']);
           return app;
         }),
         warmArt(context),
@@ -130,10 +131,12 @@ class UlarTangga extends StatefulWidget {
 class _UlarTanggaState extends State<UlarTangga> with WidgetsBindingObserver {
   Ads get ads => widget.ads;
   Sound get sound => ads.sound;
+  late final billing = Billing(ads.config.origin, sound.settings.wallet);
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    billing.start();
     sound.settings.addListener(sound.sync);
     sound.sync();
   }
@@ -148,6 +151,7 @@ class _UlarTanggaState extends State<UlarTangga> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    billing.dispose();
     sound.settings.removeListener(sound.sync);
     sound.foreground = false;
     sound.sync();
@@ -158,8 +162,18 @@ class _UlarTanggaState extends State<UlarTangga> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    builder: (context, child) =>
-        SoundScope(sound, child: UpdateGate(child: child!)),
+    builder: (context, child) => ListenableBuilder(
+      listenable: sound.settings.wallet,
+      builder: (_, body) => Costume(
+        sound.settings.wallet['b'],
+        sound.settings.wallet['d'],
+        child: body!,
+      ),
+      child: BillingScope(
+        billing,
+        child: SoundScope(sound, child: UpdateGate(child: child!)),
+      ),
+    ),
     title: 'Ular Tangga',
     debugShowCheckedModeBanner: false,
     locale: const Locale('id'),
