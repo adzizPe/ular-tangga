@@ -276,7 +276,7 @@ void main() {
       final button = find.byTooltip('Absensi harian');
       expect(t.getCenter(button).dx, lessThan(60));
       expect(t.getCenter(button).dy, lessThan(60));
-      expect(find.byTooltip('Informasi'), findsOneWidget);
+      expect(find.byTooltip('Informasi'), findsNothing);
       if (day == 14) await screenshot(t, 'lencana');
       for (final state in [
         AppLifecycleState.inactive,
@@ -329,6 +329,8 @@ void main() {
     await t.tap(find.text('Tutup'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Vs Komputer'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mulai baru'));
     await t.pumpAndSettle();
     expect(ads.sound.game, true);
     await t.tap(find.byTooltip('Menu Utama'));
@@ -400,12 +402,21 @@ void main() {
     final tools = t.getRect(find.text('Suara'));
     expect(tools.bottom, lessThanOrEqualTo(844 - 114));
     await screenshot(t, 'menu-banner');
+    expect(find.text('Toko'), findsNothing);
+    expect(find.text('Misi'), findsNothing);
+    expect(find.byIcon(Icons.info_outline), findsNothing);
+    await t.tap(find.text('Pengaturan'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Misi'));
     await t.pumpAndSettle();
     await screenshot(t, 'misi');
+    await t.tap(find.byTooltip('Tutup').last);
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Tutup'));
     await t.pumpAndSettle();
     expect(t.getRect(find.text('Suara')), tools);
+    await t.tap(find.text('Pengaturan'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Toko'));
     await t.pumpAndSettle();
     await screenshot(t, 'toko');
@@ -414,6 +425,8 @@ void main() {
       await t.pumpAndSettle();
       await screenshot(t, 'toko-$tab');
     }
+    await t.tap(find.byTooltip('Tutup').last);
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Tutup'));
     await t.pumpAndSettle();
     final w = ads.sound.settings.wallet;
@@ -427,10 +440,59 @@ void main() {
     }
     await t.tap(find.text('Vs Komputer'));
     await t.pumpAndSettle();
+    await t.tap(find.text('Mulai baru'));
+    await t.pumpAndSettle();
     expect(find.byType(PlayerCard), findsNWidgets(2));
     await screenshot(t, 'tema-main');
 
     await t.pumpWidget(const SizedBox());
+  });
+  for (final n in [2, 3, 4]) {
+    testWidgets('Vs Komputer $n pemain, pilihan dan simpanan', (t) async {
+      final (ads, tex) = await setup(t);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      await t.tap(find.bySemanticsLabel('Vs Komputer'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('$n'));
+      await t.pumpAndSettle();
+      expect(find.text('Kamu melawan ${n - 1} komputer'), findsOneWidget);
+      if (n == 4) await screenshot(t, 'cpu-pilih');
+      await t.tap(find.text('Mulai baru'));
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.load(Mode.cpu)!.positions.length, n);
+      final cards = t.widgetList<PlayerCard>(find.byType(PlayerCard));
+      expect(cards.where((c) => c.cpu).length, n - 1);
+      expect(cards.where((c) => c.onEmote != null).single.seat, 0);
+      await screenshot(t, 'cpu-$n');
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+  testWidgets('Tiga komputer bergiliran lalu kendali kembali ke pemain', (
+    t,
+  ) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(
+      t,
+      ads,
+      tex,
+      MatchState([0, 0, 0, 0], turn: 1),
+      mode: Mode.cpu,
+      die: 2,
+    );
+    for (int i = 1; i <= 3; i++) {
+      await t.pump(const Duration(milliseconds: 960));
+      await t.pumpAndSettle();
+      final state = ads.sound.settings.load(Mode.cpu)!;
+      expect(state.last!.player, i);
+      expect(state.turn, (i + 1) % 4);
+    }
+    expect(find.text('Lempar'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
   });
   testWidgets('splash memuat judul dan indikator', (t) async {
     t.view.devicePixelRatio = 1;
@@ -451,6 +513,7 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 425));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.textContaining('Menyiapkan'), findsNothing);
     await screenshot(t, 'splash', settle: false);
     await t.pumpWidget(const SizedBox());
   });
@@ -552,6 +615,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.bySemanticsLabel('Vs Komputer'));
       await t.pumpAndSettle();
+      await t.tap(find.text('Mulai baru'));
+      await t.pumpAndSettle();
       expect(find.byType(PlayerCard), findsNWidgets(2));
       await screenshot(t, 'komputer');
       expect(find.byType(MenuBanner), findsNothing);
@@ -610,13 +675,13 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Gerak ringan'), findsNothing);
       expect(find.text('Selesai'), findsNothing);
-      await t.tap(find.byTooltip('Tutup'));
-      await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Informasi'));
+      await t.tap(find.text('Informasi'));
       await t.pumpAndSettle();
       await t.tap(find.text('Kebijakan privasi'));
       await t.pumpAndSettle();
       expect(find.text('azuriumstudio@gmail.com'), findsOneWidget);
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
       await t.tap(find.byTooltip('Tutup').last);
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Tutup'));
@@ -773,9 +838,6 @@ void main() {
     (t) async {
       final (ads, tex) = await setup(t);
       await ads.sound.settings.change('adult', true);
-      for (int i = 0; i < 5; i++) {
-        await ads.sound.settings.wallet.watch(i);
-      }
       final fixture = _RoomFixture();
       final online = Online(fixture, _NoSession(), automatic: false);
       await t.pumpWidget(
@@ -788,12 +850,23 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
+      expect(find.text('Wajib punya 1 Room Card'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+      await t.tap(find.text('Buat • 1 Room Card'));
+      await t.pumpAndSettle();
+      expect(online.room, isNull);
+      await screenshot(t, 'room-locked');
+      for (int i = 0; i < 5; i++) {
+        await ads.sound.settings.wallet.watch(i);
+      }
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
       await t.enterText(find.byType(TextField).first, 'Ayu');
       await t.tap(find.text('4'));
       await t.pumpAndSettle();
       await screenshot(t, 'online');
       await t.enterText(find.byType(TextField).last, '1234');
-      await t.tap(find.text('Buat dengan 1 kartu'));
+      await t.tap(find.text('Buat • 1 Room Card'));
       await t.pumpAndSettle();
       await screenshot(t, 'lobi');
       await t.tap(find.text('Mulai'));

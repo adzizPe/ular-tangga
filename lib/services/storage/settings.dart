@@ -16,8 +16,7 @@ class Settings extends ChangeNotifier {
   bool? get adult => db.getBool('adult');
   Mode get recent => db.getString('recent') == 'cpu' ? Mode.cpu : Mode.local;
   MatchState? load(Mode mode) {
-    final state = MatchState.restore(db.getString('v1.${mode.name}'));
-    return mode == Mode.cpu && state?.positions.length != 2 ? null : state;
+    return MatchState.restore(db.getString('v1.${mode.name}'));
   }
 
   Future<void> change(String key, bool value) async {

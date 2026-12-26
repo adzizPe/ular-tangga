@@ -56,13 +56,18 @@ class _BootState extends State<Boot> {
 
   Future<void> load() async {
     try {
+      unawaited(warmArt(context).catchError((Object _) {}));
       final results = await Future.wait<Object?>([
-        initialize().then((app) async {
-          await app.textures.load(app.ads.sound.settings.wallet['d']);
+        initialize().then((app) {
+          // Menu dapat dibuka sementara papan disiapkan. Mode permainan menunggu tekstur jika perlu.
+          unawaited(
+            app.textures
+                .load(app.ads.sound.settings.wallet['d'])
+                .catchError((Object _) {}),
+          );
           return app;
         }),
-        warmArt(context),
-        Future<void>.delayed(const Duration(seconds: 6)),
+        Future<void>.delayed(const Duration(seconds: 3)),
       ]);
       if (mounted) runApp(results.first! as UlarTangga);
     } catch (_) {
@@ -110,8 +115,6 @@ class Splash extends StatelessWidget {
                   backgroundColor: pine,
                 ),
               ),
-              gap,
-              const Text('Menyiapkan papan…', style: strong),
             ],
           ],
         ),

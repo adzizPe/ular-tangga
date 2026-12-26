@@ -99,7 +99,7 @@ Future<void> info(BuildContext context, Ads ads) => dialog(
               ),
               gap,
               const Text(
-                'Google Play dapat memeriksa pembaruan dengan informasi aplikasi dan perangkat. Iklan nonpersonalisasi memakai pengaturan anak untuk semua pemain setelah pemeriksaan privasi Google. Koin, kartu, pembelian item dan progres misi disimpan di perangkat. Iklan berhadiah bersifat pilihan. Google dapat memproses alamat IP, ID perangkat, interaksi dan diagnostik untuk iklan, pengukuran serta pencegahan penipuan.',
+                'Google Play dapat memeriksa pembaruan dengan informasi aplikasi dan perangkat. Iklan nonpersonalisasi memakai pengaturan anak untuk semua pemain setelah pemeriksaan privasi Google. Koin, Room Card, pembelian item dan progres misi disimpan di perangkat. Iklan berhadiah bersifat pilihan. Google dapat memproses alamat IP, ID perangkat, interaksi dan diagnostik untuk iklan, pengukuran serta pencegahan penipuan.',
               ),
               gap,
               if (ads.config.origin.isNotEmpty)
@@ -128,7 +128,7 @@ Future<void> info(BuildContext context, Ads ads) => dialog(
           onPressed: () => showLicensePage(
             context: ctx,
             applicationName: 'Ular Tangga',
-            applicationVersion: '8.0.4',
+            applicationVersion: '8.0.5',
             applicationLegalese: 'Azurium Digital Studio',
           ),
           child: const Text(
@@ -214,7 +214,15 @@ class Preferences extends StatelessWidget {
           GameButton('Pilihan privasi', ads.options, skin: 'tombol-sekunder'),
         ],
         gap,
-        if (inMenu) ShopLinks(ads),
+        if (inMenu) ...[
+          ShopLinks(ads),
+          gap,
+          GameButton(
+            'Informasi',
+            () => info(ctx, ads),
+            skin: 'tombol-sekunder',
+          ),
+        ],
         const Padding(
           padding: EdgeInsets.only(top: 14),
           child: Center(

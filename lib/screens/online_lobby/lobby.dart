@@ -175,14 +175,16 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             gap,
             field('Sandi • 1–4 digit', password, 4),
             gap,
-            const Text(
-              'Satu kartu digunakan setelah berhasil masuk. Mikrofon opsional untuk pemain dewasa.',
-              textAlign: TextAlign.center,
-            ),
+            if (wallet.cards == 0)
+              const Text(
+                'Wajib punya 1 Room Card',
+                style: TextStyle(color: gold),
+                textAlign: TextAlign.center,
+              ),
             if (o == null) ...[
               gap,
               const Text(
-                'Server belum dikonfigurasi. Kartu tetap aman.',
+                'Server belum dikonfigurasi. Room Card tetap aman.',
                 style: TextStyle(color: gold),
                 textAlign: TextAlign.center,
               ),
@@ -190,18 +192,25 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             if (o != null && o.error.isNotEmpty)
               Text(o.error, textAlign: TextAlign.center),
             gap,
-            GameButton(
-              create ? 'Buat dengan 1 kartu' : 'Gabung dengan 1 kartu',
-              o == null || o.pending || wallet.cards < 1
-                  ? null
-                  : () => o.enter(
-                      create ? 'create' : 'join',
-                      adult ? name.text : 'Pemain',
-                      count,
-                      code: code.text,
-                      password: password.text,
-                      redeem: wallet.ticket,
-                    ),
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 100),
+              opacity: o == null || o.pending || wallet.cards < 1 ? 0.55 : 1,
+              child: GameButton(
+                create ? 'Buat • 1 Room Card' : 'Gabung • 1 Room Card',
+                o == null || o.pending || wallet.cards < 1
+                    ? null
+                    : () => o.enter(
+                        create ? 'create' : 'join',
+                        adult ? name.text : 'Pemain',
+                        count,
+                        code: code.text,
+                        password: password.text,
+                        redeem: wallet.ticket,
+                      ),
+                icon: o == null || wallet.cards < 1
+                    ? Icons.lock_outline_rounded
+                    : Icons.arrow_forward_rounded,
+              ),
             ),
             if (o?.pending == true) const LinearProgressIndicator(),
             gap,

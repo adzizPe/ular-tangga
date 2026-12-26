@@ -316,6 +316,7 @@ class GameButton extends StatelessWidget {
           onPressed: onTap,
           style: TextButton.styleFrom(
             foregroundColor: cream,
+            overlayColor: gold,
             padding: const EdgeInsets.symmetric(horizontal: 11),
             minimumSize: const Size(48, 48),
           ),

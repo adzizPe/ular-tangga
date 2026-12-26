@@ -7,7 +7,6 @@ import '../../game/models/match_state.dart';
 import '../../services/storage/settings.dart';
 import '../../services/storage/attendance.dart';
 import 'attendance_panel.dart';
-import 'shop.dart';
 import '../../widgets/rimba.dart';
 import '../settings/preferences.dart';
 import '../gameplay/game.dart';
@@ -39,7 +38,9 @@ class _MenuState extends State<Menu> {
       _visit();
       // Persiapkan papan setelah menu interaktif. Coba lagi saat dipilih.
       if (!widget.textures.ready) {
-        unawaited(widget.textures.load().catchError((Object _) {}));
+        unawaited(
+          widget.textures.load(s.wallet['d']).catchError((Object _) {}),
+        );
       }
       unawaited(
         precacheImage(
@@ -147,8 +148,7 @@ class _MenuState extends State<Menu> {
     MatchState? state;
     if (resume && saved != null) {
       state = saved;
-    } else if (mode == Mode.local ||
-        saved != null && saved.rolls > 0 && saved.winner == null) {
+    } else {
       int count = saved?.positions.length ?? 2;
       state = await dialog<MatchState>(
         context,
@@ -156,8 +156,14 @@ class _MenuState extends State<Menu> {
           builder: (ctx, refresh) => Panel(
             mode == Mode.cpu ? 'Vs Komputer' : 'Satu HP',
             [
-              if (mode == Mode.local)
-                playerCount(count, (n) => refresh(() => count = n)),
+              playerCount(count, (n) => refresh(() => count = n)),
+              if (mode == Mode.cpu) ...[
+                gap,
+                Text(
+                  'Kamu melawan ${count - 1} komputer',
+                  textAlign: TextAlign.center,
+                ),
+              ],
               if (saved != null && saved.rolls > 0 && saved.winner == null) ...[
                 gap,
                 GameButton(
@@ -190,8 +196,6 @@ class _MenuState extends State<Menu> {
           ),
         ),
       );
-    } else {
-      state = MatchState.start(2);
     }
     if (!mounted || state == null) return;
     unawaited(
@@ -319,8 +323,6 @@ class _MenuState extends State<Menu> {
                 ])
                   _CarvedButton(key, title, () => _open(() => _mode(mode))),
                 const SizedBox(height: 8),
-                ShopLinks(ads, open: _open),
-                gap,
                 _tools(),
               ],
             );
@@ -363,7 +365,7 @@ class _MenuState extends State<Menu> {
                                 350.0,
                                 max(
                                   224.0,
-                                  (box.maxHeight - (show ? 222 : 162)) *
+                                  (box.maxHeight - (show ? 160 : 100)) *
                                       (wide ? 1.4 : .82),
                                 ),
                               ),
@@ -389,7 +391,7 @@ class _MenuState extends State<Menu> {
                               box.maxHeight,
                               max(92.0, min(76.0, c.maxHeight * .09) + 14) +
                                   w * 184 / 820 * 3 +
-                                  154 +
+                                  92 +
                                   (show ? 64 : 0),
                             );
                             return Center(
@@ -432,16 +434,6 @@ class _MenuState extends State<Menu> {
                   child: CalendarButton(
                     attendance.count,
                     () => _visit(tapped: true),
-                  ),
-                ),
-
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: toolButton(
-                    'Informasi',
-                    const Icon(Icons.info_outline, color: cream),
-                    () => _open(() => info(context, ads)),
                   ),
                 ),
               ],

@@ -3,7 +3,7 @@ Tinggal empat langkah menuju petak 100. Kalau dadumu menunjukkan lima, pionmu ak
 Ular Tangga dari Azurium Digital Studio menghadirkan permainan papan klasik di tengah rimba. Serigala, rubah, harimau dan buaya menemani perjalananmu dari garis awal sampai piala kemenangan.
 
 MAIN TANPA INTERNET
-• Tantang komputer saat bermain sendiri.
+• Tantang satu, dua atau tiga komputer saat bermain sendiri.
 • Bergantian dengan 2–4 pemain di satu HP.
 • Lanjutkan pertandingan lokal yang tersimpan saat kamu kembali.
 
@@ -13,8 +13,11 @@ Ketuk dadu di kartu pemainmu dan lihat ke mana pionmu melangkah. Naik lewat tang
 Setiap giliran berlangsung hingga 30 detik. Kalau waktunya habis, dadu dilempar otomatis. Ketuk potret karakter untuk mengirim emote sambil menunggu giliran.
 
 TOKO DAN MISI
-Selesaikan pertandingan Satu HP dan menangkan tantangan melawan komputer untuk mendapatkan koin. Pilih latar Festival Lampion, Istana Aurora atau Menara Gerhana dan padukan dengan dadu Kitsune, Kraken atau Phoenix Gerhana. Kamu juga bisa memilih menonton iklan berhadiah.
+Buka Pengaturan untuk mengakses Toko dan Misi. Selesaikan pertandingan Satu HP dan menangkan tantangan melawan komputer untuk mendapatkan koin. Pilih latar Festival Lampion, Istana Aurora atau Menara Gerhana dan padukan dengan dadu Kitsune, Kraken atau Phoenix Gerhana. Kamu juga bisa memilih menonton iklan berhadiah.
 
-Hadir pada 14 hari berbeda untuk mendapatkan hadiah eksklusif dari developer berupa satu Kartu Room. Hari yang terlewat tidak menghapus progres. Kartu disimpan di perangkat untuk digunakan saat layanan room tersedia.
+Hadir pada 14 hari berbeda untuk mendapatkan hadiah eksklusif dari developer berupa satu Room Card. Hari yang terlewat tidak menghapus progres.
+
+MAIN ONLINE (PENGUJIAN)
+Ajak teman tepercaya bermain dalam room bersandi dengan kode 8 digit. Untuk membuat atau bergabung ke room, setiap pemain perlu 1 Room Card.
 
 Atur musik dan efek suara sesuai selera.

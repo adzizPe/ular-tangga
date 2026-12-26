@@ -56,7 +56,7 @@ with ZipFile(bundle) as z:
         origin = re.search(r"^origin=(https://[A-Za-z0-9.-]+(?::[0-9]+)?)$",props.read_text(encoding="utf8"),re.M)
         check(origin and origin.group(1).encode() in dex, "Origin HTTPS room tidak sesuai konfigurasi")
     actual = set(re.findall(rb"ca-app-pub-[0-9]{16}/[0-9]{10}",dex))
-    expected = ({b"ca-app-pub-8957974802215246/4529411408", b"ca-app-pub-8957974802215246/4903660976", b"ca-app-pub-8957974802215246/8965218545"}
+    expected = ({b"ca-app-pub-8957974802215246/7908635241", b"ca-app-pub-8957974802215246/4903660976", b"ca-app-pub-8957974802215246/8965218545"}
                 if production else {b"ca-app-pub-3940256099942544/9214589741", b"ca-app-pub-3940256099942544/1033173712", b"ca-app-pub-3940256099942544/5224354917"})
     check(actual == expected, f"ID unit {profile} di DEX. Ditemukan {actual}")
     native = [p for p in z.namelist() if p.startswith("base/lib/") and p.endswith(".so")]

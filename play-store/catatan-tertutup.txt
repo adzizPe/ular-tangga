@@ -1,3 +1,3 @@
 <id-ID>
-Main Online kini tersedia untuk pengujian. Ajak teman tepercaya bermain dalam room bersandi. Setiap pemain perlu satu Kartu Room yang bisa didapat dari Misi. Coba tema baru di Toko, pilih dadu favorit dan kirim emote dari kartu pemain. Pembelian koin dengan uang asli belum aktif.
+Tantang hingga tiga komputer atau ajak teman tepercaya bermain di room bersandi. Tiap pemain perlu 1 Room Card. Buka Pengaturan untuk mengakses Toko dan Misi. Layar pembuka kini lebih singkat. Versi ini memakai iklan asli. Jangan klik iklan untuk pengujian.
 </id-ID>

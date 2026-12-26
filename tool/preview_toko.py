@@ -12,12 +12,13 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1
 figure{margin:0;max-width:390px}img{width:100%;height:auto;border-radius:18px;box-shadow:0 6px 24px #0006}
 figcaption{font-weight:700;margin-bottom:12px;color:#f6ce87}
 </style><strong>AZURIUM DIGITAL STUDIO</strong><h1>Ular Tangga</h1>
-<p>Pratinjau dari tes Flutter. Ruang banner dibiarkan kosong. Room dan pembelian berbayar belum terhubung ke layanan produksi.</p>"""
+<p>Pratinjau dari tes Flutter. Ruang banner dibiarkan kosong. Room memakai server pengujian Cloudflare. Pembelian koin berbayar belum aktif.</p>"""
 for heading,items in [
- ("Menu dan absensi",[("menu-banner","Ruang banner tetap"),("absen-14","Hadiah hari ke-14"),("pengaturan","Pengaturan"),("bantuan","Cara bermain")]),
- ("Toko dan misi",[("toko","Kartu Room"),("toko-Latar","Latar"),("toko-Dadu","Dadu"),("misi","Misi berulang")]),
+ ("Menu dan absensi",[("menu-banner","Ruang banner tetap"),("absen-14","Hadiah hari ke-14"),("pengaturan","Pengaturan"),("splash","Pembuka 3 detik")]),
+ ("Vs Komputer",[("cpu-pilih","Pilih jumlah pemain"),("cpu-2","2 pemain"),("cpu-3","3 pemain"),("cpu-4","4 pemain")]),
+ ("Toko dan misi",[("toko","Room Card"),("toko-Latar","Latar"),("toko-Dadu","Dadu"),("misi","Misi berulang")]),
  ("Koleksi latar",[("tema-1","Festival Lampion"),("tema-2","Istana Aurora"),("tema-3","Menara Gerhana"),("tema-main","Tampilan papan")]),
- ("Bermain bersama",[("buat-room","Buat Room"),("join-room","Join Room"),("reaksi","Emote pemain 4"),("empat","Empat pemain")]),
+ ("Bermain bersama",[("online","Buat Room dengan Room Card"),("room-locked","Room Card belum ada"),("reaksi","Emote pemain 4"),("empat","Empat pemain")]),
  ("Arsip desain awal",[("awal/menu","Menu awal"),("awal/pengaturan","Pengaturan awal"),("awal/bantuan","Bantuan awal"),("awal/empat","Empat pemain awal")])
 ]:
  gallery+=f"<h2>{heading}</h2><main>"

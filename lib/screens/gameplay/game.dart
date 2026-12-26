@@ -63,7 +63,7 @@ class _GameState extends State<Game>
   Settings get settings => ads.sound.settings;
   Online? get online => widget.online;
   Social? get social => widget.social;
-  bool get bot => widget.mode == Mode.cpu && game.turn == 1;
+  bool get bot => widget.mode == Mode.cpu && game.turn != 0;
   bool get light => settings.light || MediaQuery.disableAnimationsOf(context);
   bool get busy => line != null;
   bool get running => foreground && !busy && !leaving && game.winner == null;
@@ -89,7 +89,12 @@ class _GameState extends State<Game>
   }
 
   String name(int i) => switch (widget.mode) {
-    Mode.cpu => i == 1 ? 'Komputer' : 'Kamu',
+    Mode.cpu =>
+      i == 0
+          ? 'Kamu'
+          : game.positions.length == 2
+          ? 'Komputer'
+          : 'Komputer $i',
     Mode.local => 'Pemain ${i + 1}',
     Mode.online =>
       online?.room?.members.where((m) => m.seat == i).firstOrNull?.name ??
@@ -256,9 +261,9 @@ class _GameState extends State<Game>
         faces[t.move.player] = t.move.die;
       });
       if (widget.mode == Mode.cpu &&
-          t.move.player == 1 &&
+          t.move.player != 0 &&
           game.winner == null) {
-        _react(1, switch (t.move.kind) {
+        _react(t.move.player, switch (t.move.kind) {
           'snake' => 'sedih',
           'ladder' => 'keren',
           _ => game.rolls % 4 == 0 ? 'semangat' : 'bingung',
@@ -497,7 +502,7 @@ class _GameState extends State<Game>
           face: faces[i],
           origin: origins[i],
           active: i == active,
-          cpu: widget.mode == Mode.cpu && i == 1,
+          cpu: widget.mode == Mode.cpu && i != 0,
           compact: compact,
           short: short,
           busy: busy,

@@ -6,20 +6,11 @@ import '../../services/storage/wallet.dart';
 import '../../widgets/rimba.dart';
 
 class ShopLinks extends StatelessWidget {
-  const ShopLinks(this.ads, {this.open, super.key});
+  const ShopLinks(this.ads, {super.key});
   final Ads ads;
-  final Future<void> Function(Future<void> Function())? open;
   @override
   Widget build(BuildContext context) {
-    void show(bool missions) {
-      Future<void> visit() => dialog(context, Shop(ads, missions));
-      if (open == null) {
-        visit();
-      } else {
-        open!(visit);
-      }
-    }
-
+    void show(bool missions) => dialog(context, Shop(ads, missions));
     return Row(
       children: [
         Expanded(
@@ -55,12 +46,12 @@ Widget balance(Wallet w) => Row(
       child: art('store/card', width: 26),
     ),
     const SizedBox(width: 5),
-    Flexible(child: label('${w.cards} kartu')),
+    Flexible(child: label('${w.cards} Room Card')),
   ],
 );
 
 const shopNames = {
-  'card': 'Kartu Room',
+  'card': 'Room Card',
   'b0': 'Rimba',
   'b1': 'Festival Lampion',
   'b2': 'Istana Aurora',
@@ -112,7 +103,7 @@ class _ShopState extends State<Shop> {
         busy = false;
         message = ok
             ? (id == 'card'
-                  ? '1 Kartu Room ditambahkan.'
+                  ? '1 Room Card ditambahkan.'
                   : '${shopNames[id]} diterapkan.')
             : 'Perubahan gagal disimpan.';
       });
@@ -124,7 +115,7 @@ class _ShopState extends State<Shop> {
     final count = w['ads'];
     setState(() {
       busy = true;
-      message = 'Menyiapkan iklan…';
+      message = '';
     });
     final earned = await widget.ads.reward(
       () => mounted && ModalRoute.of(context)?.isCurrent == true,
@@ -267,7 +258,7 @@ class _ShopState extends State<Shop> {
                         const SizedBox(width: 8),
                         Expanded(child: Text('Iklan ke-${i + 1}')),
                         Text(
-                          i == 4 ? '1 Kartu Room' : '+${rewards[i]} koin',
+                          i == 4 ? '1 Room Card' : '+${rewards[i]} koin',
                           style: strong.copyWith(
                             color: i == w.step ? gold : cream,
                           ),
@@ -277,9 +268,11 @@ class _ShopState extends State<Shop> {
                   ),
                 gap,
                 GameButton(
-                  'Tonton • ${w.step == 4 ? '1 Kartu Room' : '+${rewards[w.step]} koin'}',
+                  'Tonton • ${w.step == 4 ? '1 Room Card' : '+${rewards[w.step]} koin'}',
                   busy ? null : watch,
-                  icon: Icons.ondemand_video,
+                  icon: busy
+                      ? Icons.hourglass_top_rounded
+                      : Icons.ondemand_video,
                 ),
               ],
             ),
@@ -293,7 +286,7 @@ class _ShopState extends State<Shop> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: GameButton(
-                    ['Kartu', 'Latar', 'Dadu'][i],
+                    ['Room Card', 'Latar', 'Dadu'][i],
                     () => setState(() {
                       page = i;
                       message = '';
@@ -308,7 +301,7 @@ class _ShopState extends State<Shop> {
         if (page == 0) ...[
           item('card'),
           const Text(
-            'Buat atau gabung room memakai satu kartu. Kartu juga bisa didapat dari misi iklan.',
+            'Buat atau gabung room memerlukan 1 Room Card. Dapatkan juga lewat Misi.',
             textAlign: TextAlign.center,
           ),
           if (widget.ads.config.origin.isEmpty)
