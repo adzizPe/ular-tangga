@@ -16,16 +16,19 @@ val testing = providers.environmentVariable("ULAR_TANGGA_PLAY_TESTING").orNull =
 val production = propertiesFrom("release.properties")
 val qa = propertiesFrom("testing.properties")
 val testApp = "ca-app-pub-3940256099942544~3347511713"
-val appId = if (testing) testApp else production.getProperty("appId", "")
+// UMP memerlukan ID aplikasi milik studio. Kedua unit QA tetap contoh Google.
+val appId = production.getProperty("appId", "")
 val banner = if (testing) "ca-app-pub-3940256099942544/9214589741" else production.getProperty("banner", "")
 val interstitial = if (testing) "ca-app-pub-3940256099942544/1033173712" else production.getProperty("interstitial", "")
 val endpoint = if (testing) "" else production.getProperty("origin", "")
+val offline = production.getProperty("gameMode") == "offline"
 // Gradle langsung tidak selalu menerima flutter.versionName dari Flutter CLI.
 val pubspecVersion = rootProject.file("../pubspec.yaml").readLines()
     .single { it.startsWith("version:") }.substringAfter(':').trim().split('+')
 val verifyRelease by tasks.registering {
     doLast {
         if (testing) {
+            require(appId.matches(Regex("ca-app-pub-[0-9]{16}~[0-9]{10}"))) { "ID aplikasi UMP belum siap." }
             require(qa.getProperty("rightsConfirmedForTesting") == "true") { "Periksa izin aset pengujian." }
         } else {
             val publisher = appId.substringBefore("~")
@@ -35,7 +38,11 @@ val verifyRelease by tasks.registering {
                 }) { "Isi tiga ID AdMob produksi aplikasi ini." }
             require(listOf("rightsConfirmed", "audienceReviewed", "unitsVerified").all { production.getProperty(it)=="true" })
                 { "Verifikasi hak aset, audiens, privasi dan unit produksi." }
-            require(endpoint.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?"))) { "Origin HTTPS produksi belum siap." }
+            if (offline) {
+                require(endpoint.isEmpty()) { "Kosongkan origin untuk permainan lokal." }
+            } else {
+                require(endpoint.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?"))) { "Origin HTTPS produksi belum siap." }
+            }
         }
         require(listOf("storeFile","storePassword","keyAlias","keyPassword").all { !keys.getProperty(it).isNullOrBlank() } &&
             rootProject.file(keys.getProperty("storeFile")).isFile &&
@@ -50,6 +57,8 @@ android {
     buildFeatures { buildConfig = true }
     if (testing) {
         sourceSets.getByName("release").manifest.srcFile("src/testing/AndroidManifest.xml")
+    } else if (offline) {
+        sourceSets.getByName("release").manifest.srcFile("src/offline/AndroidManifest.xml")
     }
     androidResources { noCompress += listOf("mp3", "wav") }
     compileSdk = flutter.compileSdkVersion

@@ -47,7 +47,12 @@ class Ads extends ChangeNotifier {
       _alive = true;
   int _generation = 0;
   bool get allowMenu =>
-      menu && foreground && consented && !policy.showing && _alive;
+      menu &&
+      foreground &&
+      sound.settings.adult == true &&
+      consented &&
+      !policy.showing &&
+      _alive;
   InterstitialAd? _cached;
   Duration? _loaded;
   void _audio(bool state) {
@@ -70,7 +75,7 @@ class Ads extends ChangeNotifier {
     final gen = _generation;
     try {
       ConsentInformation.instance.requestConsentInfoUpdate(
-        ConsentRequestParameters(),
+        ConsentRequestParameters(tagForUnderAgeOfConsent: false),
         () async {
           if (!_eligible(gen) || !menu || !foreground) {
             _busy = false;
@@ -80,10 +85,7 @@ class Ads extends ChangeNotifier {
           try {
             await ConsentForm.loadAndShowConsentFormIfRequired((error) {
               _audio(false);
-              if (error != null) {
-                _busy = false;
-                return;
-              }
+              // UMP dapat memakai status sesi sebelumnya saat formulir gagal.
               unawaited(_finish(gen));
             });
           } catch (_) {
@@ -91,9 +93,7 @@ class Ads extends ChangeNotifier {
             _busy = false;
           }
         },
-        (_) {
-          _busy = false;
-        },
+        (_) => unawaited(_finish(gen)),
       );
     } catch (_) {
       _busy = false;
@@ -113,7 +113,7 @@ class Ads extends ChangeNotifier {
       }
       await MobileAds.instance.updateRequestConfiguration(
         RequestConfiguration(
-          maxAdContentRating: 'G',
+          maxAdContentRating: MaxAdContentRating.g,
           ageRestrictedTreatment: AgeRestrictedTreatment.unspecified,
         ),
       );
@@ -161,7 +161,9 @@ class Ads extends ChangeNotifier {
   }
 
   Future<void> preload() async {
-    if (_loading ||
+    if (!_alive ||
+        sound.settings.adult != true ||
+        _loading ||
         !consented ||
         !foreground ||
         _cached != null ||
@@ -202,6 +204,7 @@ class Ads extends ChangeNotifier {
       foreground: foreground,
       ready:
           consented &&
+          sound.settings.adult == true &&
           ad != null &&
           _clock.elapsed - _loaded! < const Duration(minutes: 55),
     )) {
@@ -255,6 +258,18 @@ class MenuBanner extends StatefulWidget {
 class _MenuBannerState extends State<MenuBanner> {
   BannerAd? _ad;
   bool loaded = false;
+  Timer? _retry;
+  int failures = 0;
+
+  void _retryLater() {
+    if (!mounted || !widget.ads.allowMenu || failures >= 2) return;
+    _retry?.cancel();
+    failures++;
+    _retry = Timer(Duration(seconds: 30 * failures), () {
+      if (mounted && widget.ads.allowMenu && _ad == null) _load();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -266,7 +281,11 @@ class _MenuBannerState extends State<MenuBanner> {
       final size = await AdSize.getLargeAnchoredAdaptiveBannerAdSize(
         widget.width,
       );
-      if (size == null || !mounted || !widget.ads.allowMenu) return;
+      if (!mounted || !widget.ads.allowMenu) return;
+      if (size == null) {
+        _retryLater();
+        return;
+      }
       _ad = BannerAd(
         size: size,
         adUnitId: widget.ads.config.banner,
@@ -281,7 +300,8 @@ class _MenuBannerState extends State<MenuBanner> {
           },
           onAdFailedToLoad: (ad, _) {
             ad.dispose();
-            if (mounted) {
+            if (mounted && ad == _ad) {
+              _retryLater();
               setState(() {
                 _ad = null;
                 loaded = false;
@@ -294,6 +314,7 @@ class _MenuBannerState extends State<MenuBanner> {
       await _ad!.load();
     } catch (_) {
       if (mounted) {
+        _retryLater();
         setState(() {
           _ad?.dispose();
           _ad = null;
@@ -304,6 +325,7 @@ class _MenuBannerState extends State<MenuBanner> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     _ad?.dispose();
     super.dispose();
   }

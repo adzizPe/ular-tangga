@@ -1,0 +1,6 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/jungle"/>
+    <item android:width="108dp" android:height="108dp" android:gravity="center">
+        <bitmap android:src="@drawable/ic_game" android:filter="true" android:gravity="fill"/>
+    </item>
+</layer-list>

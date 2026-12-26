@@ -27,6 +27,7 @@ class _MenuState extends State<Menu> {
   late final attendance = Attendance(s.db);
   late final AppLifecycleListener lifecycle;
   bool recording = false;
+  bool askedAge = false;
   @override
   void initState() {
     super.initState();
@@ -80,6 +81,9 @@ class _MenuState extends State<Menu> {
     if (!mounted || busy || !ads.foreground) return;
     if (show) {
       await _calendar();
+    } else if (!askedAge && s.adult == null && ads.config.banner.isNotEmpty) {
+      askedAge = true;
+      await _open(() => ageScreen(context, ads));
     } else {
       ads.consent();
     }
@@ -105,6 +109,11 @@ class _MenuState extends State<Menu> {
   }
 
   Future<void> _mode(Mode mode, {bool resume = false}) async {
+    if (mode == Mode.online && ads.config.origin.isEmpty) {
+      final choice = await dialog<Mode>(context, const _OnlinePreview());
+      if (mounted && choice != null) await _mode(choice);
+      return;
+    }
     try {
       if (!widget.textures.ready) await widget.textures.load();
     } catch (_) {
@@ -223,11 +232,11 @@ class _MenuState extends State<Menu> {
               s.change('effects', !on);
             },
           ),
-          ('bantuan', 'Bantuan', () => _open(() => help(context))),
+          ('bantuan', 'Bantuan', () => _open(() => help(context, ads: ads))),
         ])
           Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 110),
+            child: SizedBox(
+              width: 84,
               child: Semantics(
                 button: true,
                 label: key.startsWith('suara')
@@ -241,7 +250,7 @@ class _MenuState extends State<Menu> {
                     onTap: action,
                     borderRadius: BorderRadius.circular(16),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -299,8 +308,7 @@ class _MenuState extends State<Menu> {
                   ),
                 for (final (mode, key, title) in [
                   (Mode.cpu, 'komputer', 'Vs Komputer'),
-                  if (ads.config.origin.isNotEmpty)
-                    (Mode.online, 'online', 'Main Online'),
+                  (Mode.online, 'online', 'Main Online'),
                   (Mode.local, 'satu-hp', 'Satu HP'),
                 ])
                   _CarvedButton(key, title, () => _open(() => _mode(mode))),
@@ -364,13 +372,7 @@ class _MenuState extends State<Menu> {
                             }
                             final height = max(
                               box.maxHeight,
-                              100 +
-                                  w *
-                                      184 /
-                                      820 *
-                                      (ads.config.origin.isEmpty ? 2 : 3) +
-                                  86 +
-                                  (show ? 64 : 0),
+                              100 + w * 184 / 820 * 3 + 86 + (show ? 64 : 0),
                             );
                             return Center(
                               child: SingleChildScrollView(
@@ -391,7 +393,7 @@ class _MenuState extends State<Menu> {
                         ),
                       ),
                     ),
-                    if (ads.allowMenu && width >= 320 && c.maxHeight > 480)
+                    if (ads.allowMenu && width >= 320 && c.maxHeight >= 320)
                       MenuBanner(
                         ads,
                         width.floor(),
@@ -460,4 +462,70 @@ class _CarvedButtonState extends State<_CarvedButton> {
       ),
     ),
   );
+}
+
+class _OnlinePreview extends StatelessWidget {
+  const _OnlinePreview();
+  @override
+  Widget build(BuildContext context) => Panel('Main Online', [
+    SizedBox(
+      height: 100,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          const Icon(Icons.public_rounded, size: 98, color: Color(0x667cd9b0)),
+          const Positioned(
+            top: 8,
+            right: 14,
+            child: Icon(Icons.auto_awesome, color: gold, size: 20),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Transform.rotate(angle: -.13, child: avatar(0, 76)),
+              const SizedBox(width: 36),
+              Transform.rotate(angle: .13, child: avatar(2, 76)),
+            ],
+          ),
+          Positioned(
+            bottom: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: pine,
+                border: Border.all(color: gold, width: 2),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.hourglass_top_rounded, color: gold, size: 24),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    gap,
+    label(
+      'Belum tersedia',
+      style: titleStyle.copyWith(color: gold, fontSize: 25),
+    ),
+    gap,
+    const Text(
+      'Sambil menunggu, tantang komputer atau ajak teman bermain bergantian di satu HP.',
+      textAlign: TextAlign.center,
+    ),
+    const SizedBox(height: 18),
+    GameButton(
+      'Vs Komputer',
+      () => Navigator.pop(context, Mode.cpu),
+      icon: Icons.smart_toy_outlined,
+    ),
+    gap,
+    GameButton(
+      'Satu HP',
+      () => Navigator.pop(context, Mode.local),
+      icon: Icons.groups_rounded,
+      skin: 'tombol-sekunder',
+    ),
+  ]);
 }

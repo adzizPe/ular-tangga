@@ -56,8 +56,12 @@ class _BootState extends State<Boot> {
   Future<void> load() async {
     try {
       final results = await Future.wait<Object?>([
-        initialize(),
+        initialize().then((app) async {
+          await app.textures.load();
+          return app;
+        }),
         warmArt(context),
+        Future<void>.delayed(const Duration(seconds: 6)),
       ]);
       if (mounted) runApp(results.first! as UlarTangga);
     } catch (_) {
@@ -80,22 +84,36 @@ class Splash extends StatelessWidget {
   const Splash({this.onRetry, super.key});
   final VoidCallback? onRetry;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: pine,
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          art('mainmenu/judul-ular-tangga', width: 210),
-          const SizedBox(height: 24),
-          if (onRetry != null)
-            GameButton('Coba lagi', onRetry)
-          else
-            const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 3, color: gold),
+  Widget build(BuildContext context) => Jungle(
+    Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            art('mainmenu/judul-ular-tangga', width: 310, label: 'Ular Tangga'),
+            gap,
+            art(
+              'mainmenu/ilustrasi-menu',
+              height: MediaQuery.sizeOf(context).height.clamp(300, 780) * .36,
             ),
-        ],
+            const SizedBox(height: 24),
+            if (onRetry != null)
+              GameButton('Coba lagi', onRetry)
+            else ...[
+              const SizedBox.square(
+                dimension: 34,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3.5,
+                  color: gold,
+                  backgroundColor: pine,
+                ),
+              ),
+              gap,
+              const Text('Menyiapkan papan…', style: strong),
+            ],
+          ],
+        ),
       ),
     ),
   );

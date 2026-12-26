@@ -11,7 +11,7 @@ Future<void> ageScreen(BuildContext context, Ads ads) async {
       builder: (ctx) {
         return Panel('Usia pemain', [
           const Text(
-            'Berapa usia Anda? Hanya kelompok usia yang disimpan di perangkat.',
+            'Berapa usia Anda? Kami hanya menyimpan kelompok usia di perangkat untuk menentukan pengaturan privasi dan iklan.',
             textAlign: TextAlign.center,
           ),
           gap,
@@ -46,7 +46,7 @@ Future<void> ageScreen(BuildContext context, Ads ads) async {
   }
 }
 
-Future<void> help(BuildContext context) => dialog(
+Future<void> help(BuildContext context, {Ads? ads}) => dialog(
   context,
   Builder(
     builder: (ctx) => Panel('Cara bermain', [
@@ -76,6 +76,62 @@ Future<void> help(BuildContext context) => dialog(
         ),
       gap,
       GameButton('Tutup', () => Navigator.pop(ctx)),
+      gap,
+      if (ads != null)
+        GameButton(
+          'Kebijakan privasi',
+          () => dialog(
+            ctx,
+            Builder(
+              builder: (inner) => Panel('Kebijakan privasi', [
+                const Text(
+                  'Ular Tangga • Azurium Digital Studio\n26 Desember 2026',
+                  textAlign: TextAlign.center,
+                ),
+                gap,
+                const Text(
+                  'Permainan lokal tidak memerlukan akun. Pengaturan, progres dan tanggal absensi tersimpan di perangkat sampai data aplikasi dihapus atau aplikasi dicopot. Absensi tidak dikirim ke studio.',
+                ),
+                gap,
+                const Text(
+                  'Google Play dapat memeriksa pembaruan dengan informasi aplikasi dan perangkat. Iklan hanya diminta jika pemain teridentifikasi dewasa dan pemeriksaan privasi Google mengizinkannya. Google dapat memproses alamat IP, ID perangkat, interaksi dan diagnostik untuk iklan, pengukuran serta pencegahan penipuan.',
+                ),
+                gap,
+                if (ads.config.origin.isNotEmpty)
+                  const Text(
+                    'Mode online mengirim nama, aksi dan status ruang ke server. Token sesi disimpan secara aman. Suara hanya untuk dewasa setelah izin mikrofon dan dapat mengungkap alamat IP kepada peserta lain.',
+                  ),
+                if (ads.config.origin.isEmpty)
+                  const Text(
+                    'Permainan lokal tidak membuka ruang online atau menggunakan mikrofon. Iklan nonpersonalisasi dapat muncul di menu dan saat melanjutkan dari hasil pertandingan. Jika tersedia, ubah pilihan persetujuan di Pengaturan.',
+                  ),
+                gap,
+                const Text(
+                  'Orang tua dan pemain dapat menghubungi kami untuk pertanyaan atau penghapusan data.',
+                ),
+                const SelectableText('azuriumstudio@gmail.com'),
+                gap,
+                GameButton('Selesai', () => Navigator.pop(inner)),
+              ]),
+            ),
+          ),
+          skin: 'tombol-sekunder',
+        ),
+      Press(
+        enabled: true,
+        child: TextButton(
+          onPressed: () => showLicensePage(
+            context: ctx,
+            applicationName: 'Ular Tangga',
+            applicationVersion: '8.0.3',
+            applicationLegalese: 'Azurium Digital Studio',
+          ),
+          child: const Text(
+            'Lisensi perangkat lunak',
+            style: TextStyle(color: gold),
+          ),
+        ),
+      ),
     ]),
   ),
 );
@@ -125,7 +181,7 @@ class Preferences extends StatelessWidget {
         gap,
         GameButton(
           'Cara bermain',
-          () => help(ctx),
+          () => help(ctx, ads: ads),
           skin: 'tombol-sekunder',
           icon: Icons.help_outline,
         ),
@@ -149,69 +205,19 @@ class Preferences extends StatelessWidget {
             icon: Icons.restart_alt,
           ),
         ],
-        if (inMenu) ...[
-          gap,
-          GameButton(
-            'Kebijakan privasi',
-            () => dialog(
-              ctx,
-              Builder(
-                builder: (inner) => Panel('Kebijakan privasi', [
-                  const Text(
-                    'Ular Tangga • Azurium Digital Studio\n25 Desember 2026',
-                    textAlign: TextAlign.center,
-                  ),
-                  gap,
-                  const Text(
-                    'Permainan lokal tidak memerlukan akun. Pengaturan, progres dan tanggal absensi tersimpan di perangkat sampai data aplikasi dihapus atau aplikasi dicopot. Absensi tidak dikirim ke studio.',
-                  ),
-                  gap,
-                  const Text(
-                    'Google Play dapat memeriksa pembaruan dengan informasi aplikasi dan perangkat. Iklan hanya diminta jika pemain teridentifikasi dewasa dan pemeriksaan privasi Google mengizinkannya. Google dapat memproses alamat IP, ID perangkat, interaksi dan diagnostik untuk iklan, pengukuran serta pencegahan penipuan.',
-                  ),
-                  gap,
-                  if (ads.config.origin.isNotEmpty)
-                    const Text(
-                      'Mode online mengirim nama, aksi dan status ruang ke server. Token sesi disimpan secara aman. Suara hanya untuk dewasa setelah izin mikrofon dan dapat mengungkap alamat IP kepada peserta lain.',
-                    ),
-                  if (ads.config.origin.isEmpty)
-                    const Text(
-                      'Versi uji lokal ini tidak membuka ruang online atau menggunakan mikrofon. Unit iklan yang dikonfigurasi adalah unit uji.',
-                    ),
-                  gap,
-                  const Text(
-                    'Orang tua dan pemain dapat menghubungi kami untuk pertanyaan atau penghapusan data.',
-                  ),
-                  const SelectableText('azuriumstudio@gmail.com'),
-                  gap,
-                  GameButton('Selesai', () => Navigator.pop(inner)),
-                ]),
-              ),
-            ),
-            skin: 'tombol-sekunder',
-          ),
-        ],
         if (inMenu && ads.privacy && s.adult == true) ...[
           gap,
           GameButton('Pilihan privasi', ads.options, skin: 'tombol-sekunder'),
         ],
         gap,
         GameButton('Selesai', () => Navigator.pop(ctx)),
-        Center(
-          child: Press(
-            enabled: true,
-            child: TextButton(
-              onPressed: () => showLicensePage(
-                context: ctx,
-                applicationName: 'Ular Tangga',
-                applicationVersion: '8.0.1',
-                applicationLegalese: 'Azurium Digital Studio',
-              ),
-              child: const Text(
-                'Azurium Digital Studio',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: gold),
-              ),
+        const Padding(
+          padding: EdgeInsets.only(top: 14),
+          child: Center(
+            child: Text(
+              'Azurium Digital Studio',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: gold),
             ),
           ),
         ),

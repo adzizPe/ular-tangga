@@ -1,4 +1,6 @@
-"""Verifikasi AAB pengujian lokal dengan bundletool dan JDK, tanpa membuat APK."""
+"""Periksa AAB lokal QA atau produksi dengan bundletool dan JDK."""
+import argparse
+import re
 from pathlib import Path
 from zipfile import ZipFile
 from struct import unpack_from
@@ -7,7 +9,14 @@ import hashlib
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
-bundle = root / "build/app/outputs/bundle/release/app-release.aab"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--production", action="store_true", help="Wajibkan kedua unit asli dan izin AD_ID")
+parser.add_argument("--bundle", type=Path, default=root / "build/app/outputs/bundle/release/app-release.aab")
+options = parser.parse_args()
+production = options.production
+bundle = options.bundle.resolve()
+version,code = re.search(r"^version: ([0-9.]+)\+([0-9]+)$", (root/"pubspec.yaml").read_text(), re.M).groups()
+profile = "produksi" if production else "pengujian"
 tool = root / ".work/bundletool.jar"
 
 def invoke(*args):
@@ -23,21 +32,28 @@ raw = invoke(*args, "dump", "manifest", "--bundle="+str(bundle), "--module=base"
 manifest = ET.fromstring(raw)
 ns = "{http://schemas.android.com/apk/res/android}"
 check(manifest.attrib["package"] == "com.games.ulartangga", "Identitas paket")
-check(manifest.attrib[ns+"versionCode"] == "1" and manifest.attrib[ns+"versionName"] == "8.0.1", "Versi")
+check(manifest.attrib[ns+"versionCode"] == code and manifest.attrib[ns+"versionName"] == version, "Versi")
 sdk = manifest.find("uses-sdk")
 check(sdk.get(ns+"targetSdkVersion") == "36" and sdk.get(ns+"minSdkVersion") == "24","SDK")
-check("ca-app-pub-3940256099942544~3347511713" in raw, "App ID uji")
-check("RECORD_AUDIO" not in raw and "AD_ID" not in raw, "Izin QA")
+check("ca-app-pub-8957974802215246~1451501124" in raw, "App ID UMP")
+permissions = {node.get(ns+"name") for node in manifest.findall("uses-permission")}
+check("android.permission.RECORD_AUDIO" not in permissions, "Izin mikrofon mode lokal")
+check(("com.google.android.gms.permission.AD_ID" in permissions) == production, "Izin AD_ID")
+check("android.permission.INTERNET" in permissions, "Izin internet")
+check(manifest.find("application").get(ns+"usesCleartextTraffic") == "false", "HTTP tidak aman")
 check(manifest.find("application").get(ns+"debuggable") != "true", "Debug aktif")
 check("jar verified." in invoke("jarsigner","-J-Duser.language=en","-verify",str(bundle)), "Tanda tangan")
 cert = invoke("keytool","-J-Duser.language=en","-printcert","-jarfile",str(bundle))
 check("CN=Ular Tangga" in cert and "O=Azurium Digital Studio" in cert, "Pemilik sertifikat")
 fingerprint = next(line.strip() for line in cert.splitlines() if "SHA256:" in line)
+check("B6:19:DF:95:6D:2A:3E:9D:D1:65:D0:8C:75:BC:BE:FC:E5:7B:B2:3F:9C:83:CE:E5:79:15:EB:DC:F5:BF:22:94" in fingerprint, "Kunci upload berubah")
 with ZipFile(bundle) as z:
+    check(any("mipmap-anydpi" in name and "ic_launcher" in name for name in z.namelist()),"Ikon adaptif")
     dex = b"".join(z.read(p) for p in z.namelist() if p.endswith(".dex"))
-    for unit in [b"9214589741",b"1033173712"]:
-        check(b"ca-app-pub-3940256099942544/"+unit in dex, "Unit uji di DEX")
-    check(b"ca-app-pub-8957974802215246" not in dex, "ID produksi di DEX")
+    actual = set(re.findall(rb"ca-app-pub-[0-9]{16}/[0-9]{10}",dex))
+    expected = ({b"ca-app-pub-8957974802215246/4529411408", b"ca-app-pub-8957974802215246/4903660976"}
+                if production else {b"ca-app-pub-3940256099942544/9214589741", b"ca-app-pub-3940256099942544/1033173712"})
+    check(actual == expected, f"ID unit {profile} di DEX. Ditemukan {actual}")
     native = [p for p in z.namelist() if p.startswith("base/lib/") and p.endswith(".so")]
     libs = [p for p in native if "/arm64-v8a/" in p or "/x86_64/" in p]
     check(libs,"Pustaka native")
@@ -52,17 +68,18 @@ with ZipFile(bundle) as z:
                 check(unpack_from("<Q",data,offset+48)[0]>=16384,"ELF 16 KB "+p)
     archs=sorted({p.split("/")[2] for p in native})
 report = f"""Ular Tangga • Azurium Digital Studio
-AAB pengujian offline untuk jalur internal dan tertutup
-com.games.ulartangga 8.0.1 (1)
+AAB {profile} dengan permainan lokal
+com.games.ulartangga {version} ({code})
 Minimum SDK 24, target SDK 36
 ABI {", ".join(archs)}
 {bundle.stat().st_size} byte
 SHA-256 AAB {hashlib.sha256(bundle.read_bytes()).hexdigest()}
 Sertifikat upload {fingerprint}
 Validasi bundletool dan tanda tangan JAR lulus.
-ID aplikasi, banner dan interstisial uji Google terverifikasi.
-Manifest tanpa izin RECORD_AUDIO dan AD_ID.
+ID aplikasi studio untuk UMP serta unit banner dan interstisial {profile} terverifikasi.
+Izin RECORD_AUDIO tidak ada. Izin AD_ID {"aktif" if production else "tidak ada"}.
+ID unit di DEX {", ".join(sorted(v.decode() for v in actual))}
 Segmen LOAD dari {len(libs)} pustaka ELF 64-bit memiliki alignment minimal 16 KB.
 """
-(root/"docs/verifikasi-aab.txt").write_text(report,encoding="utf8")
+(root/"docs"/f"verifikasi-aab-{profile}.txt").write_text(report,encoding="utf8")
 print(report)

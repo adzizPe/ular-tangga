@@ -1,3 +1,3 @@
 <id-ID>
-Uji awal Ular Tangga. Coba mode komputer dan 2–4 pemain di satu HP. Periksa kecepatan menu, lemparan otomatis setelah 30 detik, bonus angka enam, emote, suara dan pemulihan progres. Jika ada kendala, laporkan tipe HP, versi Android dan langkahnya ke azuriumstudio@gmail.com.
+Uji pembaruan dari 8.0.1. Periksa ikon baru, layar pembuka 6 detik, suara klik, absensi dan menu Main Online. Untuk pemain dewasa, periksa banner uji di menu serta iklan uji setelah melanjutkan dari layar kemenangan. Laporkan kendala beserta tipe HP dan versi Android ke azuriumstudio@gmail.com.
 </id-ID>

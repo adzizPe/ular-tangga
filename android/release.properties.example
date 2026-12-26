@@ -1,6 +1,7 @@
 appId=
 banner=
 interstitial=
+gameMode=offline
 origin=
 rightsConfirmed=false
 audienceReviewed=false

@@ -16,31 +16,23 @@ Ganti tanda kurung sudut dengan ID perangkat. Tambahkan --dart-define=SNAKES_ORI
 ## Persiapan lokal khusus produksi
 
 1. Konfirmasikan secara tertulis penggunaan komersial seluruh aset untuk aplikasi ini. Tinjau pengungkapan data, target usia, kebijakan privasi, fitur sosial, SDK iklan dan pesan UMP. Uji alur Android dan staging di testing.md.
-2. Jika android/release.properties belum ada, salin android/release.properties.example lalu isi appId, banner dan interstitial. Pertahankan ID yang sudah diisi pada komputer proyek. Isi origin dengan origin HTTPS produksi tanpa path atau garis miring akhir. Ubah rightsConfirmed, audienceReviewed dan unitsVerified ke true hanya setelah masing-masing diverifikasi. Gradle memeriksa format, penerbit, dua unit berbeda dan menolak penerbit uji. Kesesuaian akun sebenarnya harus diperiksa di konsol.
-3. Gunakan kembali keystore upload khusus Ular Tangga. Simpan cadangan terenkripsi. Salin android/key.properties.example menjadi android/key.properties. Isi storeFile dengan path absolut memakai garis miring biasa, storePassword, keyAlias dan keyPassword secara lokal. Jangan mengirim kata sandi atau isi kunci. Jangan gunakan kunci debug atau kunci Marendal. Kedua berkas properti diabaikan Git.
+2. Jika android/release.properties belum ada, salin android/release.properties.example lalu isi appId, banner dan interstitial. Pertahankan ID yang sudah diisi pada komputer proyek. Untuk rilis ini gunakan gameMode=offline dan origin kosong. Hanya ubah gameMode ke online bila server sudah siap dan origin HTTPS valid tanpa path atau garis miring akhir. Ubah rightsConfirmed, audienceReviewed dan unitsVerified ke true hanya setelah masing-masing diverifikasi. Gradle memeriksa format, penerbit, dua unit berbeda dan menolak penerbit uji. Kesesuaian akun sebenarnya harus diperiksa di konsol.
+3. Gunakan kembali keystore upload khusus Ular Tangga. Simpan cadangan terenkripsi. Jika android/key.properties belum ada, gunakan android/key.properties.example sebagai contoh. Isi storeFile dengan path absolut memakai garis miring biasa, storePassword, keyAlias dan keyPassword secara lokal. Jangan mengirim kata sandi atau isi kunci. Jangan gunakan kunci debug atau kunci Marendal. Kedua berkas properti diabaikan Git.
 4. Periksa sisa disk sebelum setiap build. Bila rendah, tunda pekerjaan berat. Gradle menahan preReleaseBuild jika konfigurasi belum lengkap. Debug dan profil menggunakan ID contoh.
 
 ## Paket uji lokal Google Play
 
-Pada 25 Desember 2026 sudah ada kunci upload khusus `android/ular-tangga-upload.p12` dan `android/key.properties` di komputer pemilik. Jangan buat kunci pengganti. Keduanya diabaikan Git dan perlu cadangan terenkripsi di tempat aman. Hak aset dikonfirmasi hanya untuk pengujian. `android/testing.properties` lokal memuat `rightsConfirmedForTesting=true`. Gunakan `tool/build_testing.ps1` untuk menjalankan build appbundle dengan profil QA. Skrip memulihkan variabel proses setelah build. Profil ini tidak memakai server, menghapus izin mikrofon serta pengenal iklan dari manifest, dan mengunci ID pada unit uji Google. Verifikasi produksi tetap terpisah. Jangan promosikan AAB QA ke produksi. Lihat `play-store/panduan-rilis.md`.
+Pada 25 Desember 2026 sudah ada kunci upload khusus `android/ular-tangga-upload.p12` dan `android/key.properties` di komputer pemilik. Jangan buat kunci pengganti. Keduanya diabaikan Git dan perlu cadangan terenkripsi di tempat aman. Hak aset dikonfirmasi hanya untuk pengujian. `android/testing.properties` lokal memuat `rightsConfirmedForTesting=true`. Gunakan `tool/build_testing.ps1` untuk menjalankan build appbundle dengan profil QA. Skrip memulihkan variabel proses setelah build. Profil ini tidak memakai server, menghapus izin mikrofon serta pengenal iklan dari manifest, dan memakai ID aplikasi studio untuk UMP dengan banner dan interstisial uji Google. Verifikasi produksi tetap terpisah. Jangan promosikan AAB QA ke produksi. Lihat `play-store/panduan-rilis.md`.
 
-## Hanya setelah semua syarat produksi dipenuhi
+## Produksi 8.0.3 (3)
+
+Pada 26 Desember 2026 pemilik mengonfirmasi hak penggunaan komersial, kesesuaian ketiga ID, serta peninjauan audiens dan pesan privasi. Versi ini mendukung permainan lokal dengan iklan AdMob asli. Tidak ada ruang online atau izin mikrofon. Skrip mengatur profil produksi secara eksplisit dan memulihkan lingkungan proses. Jalankan dari root proyek.
 
 ~~~powershell
-. .\tool\env.ps1
-.\tool\check.ps1 -Release
-Get-PSDrive C,D
-flutter build appbundle --release
-$aab = 'build\app\outputs\bundle\release\app-release.aab'
-Get-Item $aab | Select-Object FullName,Length
-Get-FileHash -Algorithm SHA256 -LiteralPath $aab
-jarsigner -verify -verbose -certs $aab
-keytool -printcert -jarfile $aab
-java -jar $env:BUNDLETOOL validate --bundle=$aab
-java -jar $env:BUNDLETOOL dump manifest --bundle=$aab --module=base
+.\tool\build_production.ps1
 ~~~
 
-BUNDLETOOL menunjuk ke JAR bundletool lokal yang telah diverifikasi. Hentikan proses bila pemeriksaan gagal. Cocokkan sertifikat AAB dengan sertifikat upload milik aplikasi. Pastikan nama paket com.games.ulartangga, aktivitas com.games.ulartangga.MainActivity, versionName 8.0.1 dan versionCode sesuai pubspec untuk rilis terkait. Catat ukuran dan SHA-256 AAB. Jangan membuat salinan arsip, mengunggah atau deploy otomatis.
+Sediakan bundletool di `.work/bundletool.jar`. Skrip menjalankan pemeriksaan aset, Android app bundle dan penandatanganan, kemudian memvalidasi versi, izin AD_ID, App ID, unit asli dalam DEX, sertifikat dan pustaka native. Untuk verifikasi ulang gunakan `python tool/verify_testing.py --production`. Hasil tertulis di `docs/verifikasi-aab-produksi.txt`. Opsi tanpa --production hanya untuk profil QA yang sesuai versi pubspec saat ini. Kedua profil menggunakan jalur output Flutter yang sama. Jangan unggah AAB dengan kode versi yang sudah dipakai untuk biner lain.
 
 ## Pengujian tertutup
 

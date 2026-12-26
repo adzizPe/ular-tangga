@@ -7,6 +7,7 @@ import io.flutter.FlutterInjector
 
 @Suppress("DEPRECATION")
 class GameAudio(private val context: Context) {
+    private val menuVolume = 0.8f
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -41,14 +42,14 @@ class GameAudio(private val context: Context) {
             player.setOnPreparedListener { prepared = true; update() }
             asset("bgm/bgmbaru.mp3").use { player.setDataSource(it.fileDescriptor,it.startOffset,it.length) }
             player.isLooping = true
-            player.setVolume(0.8f,0.8f)
+            player.setVolume(menuVolume,menuVolume)
             player.prepareAsync()
         }
     }
     private fun update() {
         if (!effects || !focused) pool.autoPause()
         if (!prepared) return
-        val volume = if (playing) 0.24f else 0.8f
+        val volume = if (playing) 0.24f else menuVolume
         player.setVolume(volume,volume)
         if (focused && music) {
             if (!player.isPlaying) player.start()
@@ -75,7 +76,7 @@ class GameAudio(private val context: Context) {
     }
     fun play(name: String) {
         if (!focused || !effects) return
-        val gain = if (playing) 1f else 0.72f
+        val gain = if (playing) 1f else menuVolume
         samples[name]?.takeIf { it in ready }?.let { pool.play(it,gain,gain,1,0,1f) }
     }
     fun release() {

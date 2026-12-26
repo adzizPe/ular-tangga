@@ -210,7 +210,7 @@ class AttendancePanel extends StatelessWidget {
       GameButton(
         earned ? 'Lihat di menu' : 'Kembali ke menu',
         () => Navigator.pop(context),
-        icon: earned ? Icons.workspace_premium_rounded : Icons.check_rounded,
+        icon: earned ? Icons.workspace_premium_rounded : null,
       ),
     ]);
   }

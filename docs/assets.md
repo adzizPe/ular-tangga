@@ -1,8 +1,8 @@
 # Aset Rimba Emas
 
-Sumber relatif terhadap situsmedia_marendal. Pada 25 Desember 2026, pemilik mengonfirmasi hak aset untuk pengujian Google Play. Izin komersial ilustrasi Figma dan aset audio, karakter, piala dan video untuk Azurium Digital Studio belum dikonfirmasi. Font OFL dibuka dari WOFF2 ke TTF untuk Android, tanpa mengubah desain. Lisensi dibawa bersama aplikasi. Lihat third-party-notices.md.
+Sumber relatif terhadap situsmedia_marendal. Pada 25 Desember 2026, pemilik mengonfirmasi hak aset untuk pengujian Google Play. Pada 26 Desember 2026 pemilik juga mengonfirmasi hak penggunaan komersial seluruh aset untuk Azurium Digital Studio. Font OFL dibuka dari WOFF2 ke TTF untuk Android, tanpa mengubah desain. Lisensi dibawa bersama aplikasi. Lihat third-party-notices.md.
 
-Papan sudah memuat bingkai dan nomor. Ular hijau, bingkai terpisah, pratinjau, audio lama dan ekspor PNG ganda tidak dipakai. Ikon Android memakai ekspor pion. Aset pion dan avatar lama disimpan sebagai referensi. Kartu dan papan menggunakan empat kuadran karakter.png tanpa mengubah ilustrasi asli.
+Papan sudah memuat bingkai dan nomor. Ular hijau, bingkai terpisah, pratinjau, audio lama dan ekspor PNG ganda tidak dipakai. Ikon Android memakai play-store/ikon.png. Salin berkas asli ke android/app/src/main/res/drawable-nodpi/ic_game.png dan ekspor versi 48, 72, 96, 144 dan 192 piksel ke mipmap-mdpi hingga mipmap-xxxhdpi. Aset pion dan avatar lama disimpan sebagai referensi. Kartu dan papan menggunakan empat kuadran karakter.png tanpa mengubah ilustrasi asli.
 
 Untuk mengganti berkas, pakai karya berizin pada jalur tujuan dengan ukuran, transparansi dan jangkar sama. Jika geometri berubah, sesuaikan board.dart. Perbarui inventaris dan SHA-256 di tool/assets.json lalu jalankan tes aset. Skrip import_assets.py dipakai hanya untuk migrasi awal. Ganti aset baru langsung pada jalur berikut. Jangan impor ulang audio lama.
 

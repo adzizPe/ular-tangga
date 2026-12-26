@@ -108,6 +108,7 @@ Future<(Ads, Textures)> setup(
   WidgetTester t, {
   int? attended,
   String origin = '',
+  String banner = '',
 }) async {
   // Layanan Play tidak berjalan di lingkungan tes widget.
   final messenger =
@@ -129,7 +130,7 @@ Future<(Ads, Textures)> setup(
   });
   final ads = Ads(
     Sound(Settings(await SharedPreferences.getInstance())),
-    Config(origin: origin),
+    Config(origin: origin, banner: banner),
   );
   final textures = Textures();
   await t.runAsync(textures.load);
@@ -316,6 +317,32 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
   });
+  for (final age in [null, 11, 23]) {
+    testWidgets('privasi menu lokal, usia $age setelah absensi', (t) async {
+      final (ads, tex) = await setup(t, attended: 0, banner: 'demo');
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      expect(find.text('Usia pemain'), findsNothing);
+      expect(find.byIcon(Icons.check_rounded), findsNothing);
+      await t.tap(find.text('Kembali ke menu'));
+      await t.pumpAndSettle();
+      expect(find.text('Usia pemain'), findsOneWidget);
+      if (age == null) {
+        await t.tap(find.text('Lewati'));
+      } else {
+        await t.enterText(find.byType(TextField), '$age');
+        await t.tap(find.text('Lanjutkan'));
+      }
+      await t.pumpAndSettle();
+      expect(ads.sound.settings.adult, age != null && age >= 18);
+      expect(ads.allowMenu, false);
+      expect(find.bySemanticsLabel('Main Online'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('splash memuat judul dan indikator', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 844);
@@ -450,7 +477,17 @@ void main() {
         RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
       );
       await loadImages(t);
-      expect(find.bySemanticsLabel('Main Online'), findsNothing);
+      expect(find.bySemanticsLabel('Main Online'), findsOneWidget);
+      expect(t.getCenter(find.text('Suara')).dx, closeTo(195, 1));
+      await t.tap(find.bySemanticsLabel('Main Online'));
+      await t.pumpAndSettle();
+      expect(find.text('Belum tersedia'), findsOneWidget);
+      await screenshot(t, 'online-segera');
+      await t.tap(find.text('Satu HP'));
+      await t.pumpAndSettle();
+      expect(find.text('Mulai baru'), findsOneWidget);
+      await t.tap(find.byTooltip('Tutup'));
+      await t.pumpAndSettle();
       expect(identical(tex.load(), tex.load()), isTrue);
       await screenshot(t, 'menu');
       expect(find.byType(MenuBanner), findsNothing);
@@ -461,11 +498,20 @@ void main() {
       final studio = find.text('Azurium Digital Studio');
       expect(studio, findsOneWidget);
       expect(t.getCenter(studio).dx, closeTo(195, 1));
+      expect(find.text('Kebijakan privasi'), findsNothing);
+      expect(
+        find.ancestor(of: studio, matching: find.byType(TextButton)),
+        findsNothing,
+      );
       await screenshot(t, 'pengaturan');
+      await t.tap(find.text('Cara bermain'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Kebijakan privasi'));
       await t.pumpAndSettle();
       expect(find.text('azuriumstudio@gmail.com'), findsOneWidget);
       await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tutup'));
       await t.pumpAndSettle();
       await t.tap(find.text('Selesai'));
       await t.pumpAndSettle();

@@ -8,7 +8,7 @@
         android:usesCleartextTraffic="false"
         android:label="Ular Tangga"
         android:name="${applicationName}"
-        android:icon="@drawable/launcher">
+        android:icon="@mipmap/ic_launcher">
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${adMobAppId}" />
         <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />
         <activity

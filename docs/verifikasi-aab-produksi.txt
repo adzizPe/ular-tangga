@@ -1,0 +1,13 @@
+Ular Tangga • Azurium Digital Studio
+AAB produksi dengan permainan lokal
+com.games.ulartangga 8.0.3 (3)
+Minimum SDK 24, target SDK 36
+ABI arm64-v8a, armeabi-v7a, x86_64
+77269143 byte
+SHA-256 AAB 2a85f9c36af670c6c18cb251f647760149c8efc39ddce070aa153d0449027112
+Sertifikat upload SHA256: B6:19:DF:95:6D:2A:3E:9D:D1:65:D0:8C:75:BC:BE:FC:E5:7B:B2:3F:9C:83:CE:E5:79:15:EB:DC:F5:BF:22:94
+Validasi bundletool dan tanda tangan JAR lulus.
+ID aplikasi studio untuk UMP serta unit banner dan interstisial produksi terverifikasi.
+Izin RECORD_AUDIO tidak ada. Izin AD_ID aktif.
+ID unit di DEX ca-app-pub-8957974802215246/4529411408, ca-app-pub-8957974802215246/4903660976
+Segmen LOAD dari 10 pustaka ELF 64-bit memiliki alignment minimal 16 KB.

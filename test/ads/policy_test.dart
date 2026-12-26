@@ -6,6 +6,30 @@ import 'package:ular_tangga/services/audio/sound.dart';
 import 'package:ular_tangga/services/storage/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _OfflineConsent extends Fake implements ConsentInformation {
+  int requests = 0;
+  int checks = 0;
+  @override
+  void requestConsentInfoUpdate(
+    ConsentRequestParameters params,
+    OnConsentInfoUpdateSuccessListener successListener,
+    OnConsentInfoUpdateFailureListener failureListener,
+  ) {
+    requests++;
+    failureListener(FormError(errorCode: 2, message: 'Offline'));
+  }
+
+  @override
+  Future<PrivacyOptionsRequirementStatus>
+  getPrivacyOptionsRequirementStatus() async =>
+      PrivacyOptionsRequirementStatus.notRequired;
+  @override
+  Future<bool> canRequestAds() async {
+    checks++;
+    return false;
+  }
+}
+
 class TestAd extends Fake implements InterstitialAd {
   @override
   FullScreenContentCallback<InterstitialAd>? fullScreenContentCallback;
@@ -31,6 +55,33 @@ void main() {
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'UMP hanya untuk dewasa dan tidak meminta iklan jika belum diizinkan',
+    () async {
+      final previous = ConsentInformation.instance;
+      final consent = _OfflineConsent();
+      ConsentInformation.instance = consent;
+      addTearDown(() => ConsentInformation.instance = previous);
+      SharedPreferences.setMockInitialValues({});
+      final settings = Settings(await SharedPreferences.getInstance());
+      final ads = Ads(Sound(settings), await Config.read())..menu = true;
+      addTearDown(ads.dispose);
+      ads.consent();
+      await settings.change('adult', false);
+      ads.consent();
+      expect(consent.requests, 0);
+      await settings.change('adult', true);
+      ads.consent();
+      await Future<void>.delayed(Duration.zero);
+      expect(consent.requests, 1);
+      expect(consent.checks, 1);
+      expect(ads.allowMenu, false);
+      expect(ads.consented, false);
+      ads.menu = false;
+      ads.consent();
+      expect(consent.requests, 1);
+    },
+  );
   test(
     'muatan terlambat tidak menampilkan iklan saat bermain atau setelah keluar',
     () async {

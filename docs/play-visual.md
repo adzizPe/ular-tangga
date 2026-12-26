@@ -1,6 +1,6 @@
 # Materi Google Play
 
-Ikon dan gambar fitur dibuat dengan ImageGen bawaan memakai referensi menu game. Ekspor akhir PNG menggunakan Lanczos. Ikon listing 512 × 512 RGBA dan gambar fitur 1024 × 500 RGB. File asli tetap di penyimpanan ImageGen. Ikon ini khusus listing. Launcher Android tetap memakai aset dalam aplikasi.
+Ikon dan gambar fitur dibuat dengan ImageGen bawaan memakai referensi menu game. Ekspor akhir PNG menggunakan Lanczos. Ikon listing 512 × 512 RGBA dan gambar fitur 1024 × 500 RGB. File asli tetap di penyimpanan ImageGen. Sejak 8.0.2, launcher dan logo pembuka Android memakai ikon listing yang sama.
 
 Render ulang demo dari root proyek dengan lingkungan tool/env.ps1, lalu jalankan `flutter test --no-pub tool/play_capture_test.dart` dan `python tool/play_media.py` dengan FFmpeg di PATH. Demo memakai hasil dadu terkontrol dalam tes saja dan jam animasi virtual. Angka FPS hasil ekspor tidak mengukur kinerja perangkat.
 

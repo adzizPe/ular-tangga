@@ -1,0 +1,19 @@
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\env.ps1"
+$previous = $env:ULAR_TANGGA_PLAY_TESTING
+Push-Location $project
+try {
+    $env:ULAR_TANGGA_PLAY_TESTING = 'false'
+    & "$PSScriptRoot\check.ps1"
+    if (!(Test-Path -LiteralPath '.work\bundletool.jar')) { throw 'Siapkan bundletool di .work\bundletool.jar.' }
+    # Gradle menjalankan verifyRelease sebelum preReleaseBuild.
+    $ErrorActionPreference = 'Continue'
+    flutter build appbundle --release
+    $ErrorActionPreference = 'Stop'
+    if ($LASTEXITCODE) { throw 'Build AAB produksi gagal.' }
+    python -X utf8 tool/verify_testing.py --production
+    if ($LASTEXITCODE) { throw 'Verifikasi AAB produksi gagal.' }
+} finally {
+    $env:ULAR_TANGGA_PLAY_TESTING = $previous
+    Pop-Location
+}

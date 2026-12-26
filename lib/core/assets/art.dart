@@ -45,6 +45,10 @@ Future<void> warmArt(BuildContext context) async {
       'buttons/tombol-komputer-gaya-ukir',
       'buttons/tombol-satu-hp-gaya-ukir',
       'buttons/tombol-online-gaya-ukir',
+      for (final name in ['bantuan', 'pengaturan', 'suara-aktif', 'suara-mati'])
+        'icons/tombol-$name',
+      for (final mode in ['komputer', 'satu-hp', 'online'])
+        'buttons/tombol-$mode-gaya-ukir-tekan',
     ])
       precacheImage(AssetImage(imagePath(name)), context),
   ]);

@@ -14,6 +14,10 @@ void main() {
       await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
     }
+    if (find.text('Usia pemain').evaluate().isNotEmpty) {
+      await t.tap(find.text('Lewati'));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.bySemanticsLabel('Satu HP'));
     await t.pumpAndSettle();
     await t.tap(find.text('3'));

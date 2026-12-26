@@ -1,12 +1,12 @@
 Ular Tangga • Azurium Digital Studio
 AAB pengujian offline untuk jalur internal dan tertutup
-com.games.ulartangga 8.0.1 (1)
+com.games.ulartangga 8.0.2 (2)
 Minimum SDK 24, target SDK 36
 ABI arm64-v8a, armeabi-v7a, x86_64
-76647531 byte
-SHA-256 AAB 58d08de4eb015065f5037e27c3af3ca1b4c53a0e6b76e556225c6599714f33d8
+77264371 byte
+SHA-256 AAB 5bcd584c98b2623e4e20ec54f841c9381f8d713b7c1382a2c3f29cd603c66877
 Sertifikat upload SHA256: B6:19:DF:95:6D:2A:3E:9D:D1:65:D0:8C:75:BC:BE:FC:E5:7B:B2:3F:9C:83:CE:E5:79:15:EB:DC:F5:BF:22:94
 Validasi bundletool dan tanda tangan JAR lulus.
-ID aplikasi, banner dan interstisial uji Google terverifikasi.
+ID aplikasi studio untuk UMP serta unit banner dan interstisial uji Google terverifikasi.
 Manifest tanpa izin RECORD_AUDIO dan AD_ID.
 Segmen LOAD dari 10 pustaka ELF 64-bit memiliki alignment minimal 16 KB.
