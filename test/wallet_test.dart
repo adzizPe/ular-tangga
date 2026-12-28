@@ -3,6 +3,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ular_tangga/services/storage/wallet.dart';
 
 void main() {
+  test('Tagihan hanya sekali saat dapat duplikat start dan restore', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = await SharedPreferences.getInstance();
+    final w = Wallet(db);
+    await w.claimGift();
+    await w.attendanceBonus();
+    await Future.wait([w.startRoom('a'), w.startRoom('a')]);
+    final saved = Wallet(db);
+    expect(await saved.startRoom('a'), true);
+    expect(saved.cards, 1);
+    expect(await saved.startRoom('b'), true);
+    expect(saved.cards, 0);
+  });
   test(
     'Bonus harian berbeda tanggal, tidak ganda setelah restart atau jam mundur',
     () async {

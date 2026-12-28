@@ -37,6 +37,33 @@ class Online extends ChangeNotifier {
   String error = '', _token = '', _code = '';
   Timer? _poll;
   void Function(MatchState game)? onRoll;
+  String? _pin, _receipt;
+  String? get hostPin =>
+      room?.owner == true && room?.status == 'lobby' ? _pin : null;
+  Future<bool> Function(String receipt)? charge;
+  Future<bool> Function()? _redeem;
+  void Function()? voiceUpdate;
+  bool _charging = false;
+  Future<void> _bill() async {
+    final id = _receipt;
+    if (id == null || _charging) return;
+    _charging = true;
+    try {
+      final ok = charge != null
+          ? await charge!(id)
+          : await _redeem?.call() ?? false;
+      if (id != _receipt) return;
+      if (ok) {
+        _receipt = null;
+      } else if (active) {
+        error = 'Room Card belum berhasil dipotong.';
+        notifyListeners();
+      }
+    } finally {
+      _charging = false;
+    }
+  }
+
   bool get saved => _code.isNotEmpty;
   bool can(String action) =>
       active && connected && !pending && room?.allows(action) == true;
@@ -87,6 +114,10 @@ class Online extends ChangeNotifier {
           if (link != _link || !active) return;
           try {
             final data = jsonDecode(raw as String) as Json;
+            if (data['voiceUpdate'] == true) {
+              voiceUpdate?.call();
+              return;
+            }
             if (data.containsKey('emote')) {
               onEmote?.call(data['seat'], data['emote'], data['id']);
               return;
@@ -144,6 +175,8 @@ class Online extends ChangeNotifier {
       }
       _code = data['code'];
       _token = data['token'];
+      _pin = data['hostPin'];
+      _receipt = data['receipt'];
     } catch (_) {
       error = 'Sesi tersimpan tidak dapat dibaca.';
     } finally {
@@ -170,6 +203,9 @@ class Online extends ChangeNotifier {
     room = next;
     connected = true;
     error = '';
+    if (next.owner && (next.status == 'playing' || next.status == 'finished')) {
+      unawaited(_bill());
+    }
     final game = next.game, prev = old?.game;
     if (animate &&
         old?.status == 'playing' &&
@@ -199,7 +235,7 @@ class Online extends ChangeNotifier {
     if (!active || pending || saved) return;
     if (password != null &&
         (!RegExp(r'^[0-9]{1,4}$').hasMatch(password) ||
-            operation != 'join' && redeem == null ||
+            operation != 'join' && redeem == null && charge == null ||
             operation == 'join' && !RegExp(r'^[0-9]{8}$').hasMatch(code))) {
       error = 'Periksa kode room dan sandi 1–4 digit.';
       notifyListeners();
@@ -247,15 +283,23 @@ class Online extends ChangeNotifier {
             snapshot.status != 'lobby') {
           throw const ApiError(422);
         }
-        if (operation != 'join' && !await redeem!()) {
-          throw const ApiError(402);
+        if (operation == 'create' && snapshot.owner) {
+          _receipt = const Uuid().v4();
+          _pin = password;
+          _redeem = redeem;
         }
         if (gen != _epoch) return;
       }
       _accept(data, animate: false);
       try {
         await vault.write(
-          jsonEncode({'code': _code, 'token': _token, 'origin': _origin}),
+          jsonEncode({
+            'code': _code,
+            'token': _token,
+            'origin': _origin,
+            'hostPin': ?_pin,
+            'receipt': ?_receipt,
+          }),
         );
       } catch (_) {
         error = 'Sesi hanya tersedia selama layar ini terbuka.';
@@ -350,6 +394,9 @@ class Online extends ChangeNotifier {
     _poll?.cancel();
     _reading = false;
     pending = false;
+    _pin = null;
+    _receipt = null;
+    _redeem = null;
     room = null;
     connected = false;
     _token = '';

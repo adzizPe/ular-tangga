@@ -125,6 +125,16 @@ class Wallet extends ChangeNotifier {
     n['cards'] = cards + 1;
     return true;
   });
+  Future<bool> startRoom(String receipt) => _edit((n) {
+    final key = 'room.$receipt';
+    if (n.containsKey(key)) return true;
+    if (cards < 1) return false;
+    n.removeWhere((k, _) => k.startsWith('room.'));
+    n[key] = 1;
+    n['cards'] = cards - 1;
+    return true;
+  });
+
   Future<bool> ticket() => _edit((n) {
     if (cards < 1) return false;
     n['cards'] = cards - 1;

@@ -234,7 +234,7 @@ class _GameState extends State<Game>
     tick?.cancel();
     remaining = turnSeconds;
     final move = next.last!;
-    final timeline = TurnTimeline(move, light, online: online != null);
+    final timeline = TurnTimeline(move, light);
     if (next.winner != null && !light) {
       precacheImage(const AssetImage(confetti), context);
     }
@@ -434,7 +434,10 @@ class _GameState extends State<Game>
     if (settings.adult == null) await ageScreen(context, ads);
     if (!mounted) return;
     setState(() {});
-    if (settings.adult != true) return;
+    if (settings.adult != true) {
+      notice(context, 'Fitur suara hanya untuk pemain dewasa.');
+      return;
+    }
     final s = social!;
     if (s.speaking) {
       s.toggleMic();
@@ -633,7 +636,7 @@ class _GameState extends State<Game>
 
   Widget _voiceControls() {
     final s = social;
-    if (s == null || settings.adult == false) return const SizedBox.shrink();
+    if (s == null) return const SizedBox.shrink();
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
@@ -643,7 +646,17 @@ class _GameState extends State<Game>
               : s.muted
               ? 'Aktifkan mikrofon'
               : 'Bisukan mikrofon',
-          Icon(!s.speaking || s.muted ? Icons.mic_off : Icons.mic),
+          s.joining
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  !s.speaking || s.muted ? Icons.mic_off : Icons.mic,
+                  color: s.speaking && !s.muted
+                      ? Colors.lightGreenAccent
+                      : cream,
+                ),
           s.joining ? null : _voice,
         ),
         if (s.speaking) ...[

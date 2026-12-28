@@ -1,3 +1,3 @@
 <id-ID>
-Ajak teman bermain lewat jaringan berbeda. Hanya pembuat room yang memakai 1 Room Card. Klaim 1 Room Card gratis di Pengaturan setiap hari dan dapatkan 5 koin saat membuka game. Coba menu Turnamen dan periksa sinkronisasi dadu serta emote. Jika video Misi gagal dimuat, tahan judul Ular Tangga dan kirim tangkapan layar Status iklan ke azuriumstudio@gmail.com.
+Pilih nama samaran sebelum membuat atau bergabung ke room. Tuan rumah bisa melihat sandi lewat ikon mata dan keluar dari lobi tanpa kehilangan kartu. Satu Room Card baru terpakai saat permainan dimulai. Tamu tetap gratis. Tempo dadu kembali seperti semula. Kami juga memperbarui izin dan koneksi mikrofon. Coba suara dua arah dengan teman dewasa dan laporkan kendala ke azuriumstudio@gmail.com.
 </id-ID>

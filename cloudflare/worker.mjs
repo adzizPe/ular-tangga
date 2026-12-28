@@ -132,7 +132,9 @@ export class Room extends DurableObject {
           }
         }
         const seat=Array.from({length:r.capacity},(_,i)=>i).find(i=>!r.members.some(m=>m.seat===i));
-        member={id,seat,ready:false,name:'Pemain '+(seat+1)};
+        const nick=typeof data.name==='string'?data.name.normalize('NFC').trim().replace(/\s+/gu,' '):'';
+        if(nick.length>24||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(nick))return fail(400);
+        member={id,seat,ready:false,name:nick&&nick!=='Pemain'?nick:'Pemain '+(seat+1)};
         r.members.push(member);r.revision++;
         await this.save(r);
       }
@@ -145,7 +147,13 @@ export class Room extends DurableObject {
       if(r.status==='playing'&&r.deadline<=now){roll(r,now);await this.save(r);}
       if(op==='social'){
         if(r.status!=='playing')return fail(409);
-        return this.social(seat,data,after,now);
+        const result=this.social(seat,data,after,now);
+        if(data && result.ok && (data.kind==='signal'||(data.kind==='voice'&&(data.join||!data.enabled)))){
+          for(const ws of this.ctx.getWebSockets()){
+            try{ws.send(JSON.stringify({voiceUpdate:true}));}catch{}
+          }
+        }
+        return result;
       }
       if(op==='actions'){
         if(!uuid(data.actionId))return fail(400);
@@ -172,7 +180,7 @@ export class Room extends DurableObject {
               r.members=r.members.filter(m=>m.id!==id);
               this.seen.delete(seat);
               if(host)r.hostSeat=r.members[0]?.seat??-1;
-              if(r.status!=='lobby'||!r.members.length){
+              if(host||r.status!=='lobby'||!r.members.length){
                 r.status='closed';r.reason='Pemain keluar dari room.';r.deadline=null;
                 r.expiresAt=Math.min(now+60000,r.expiresAt);this.resetSocial();
               }

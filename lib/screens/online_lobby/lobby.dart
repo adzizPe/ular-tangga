@@ -27,7 +27,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   int count = 2;
   Online? online;
   Social? social;
-  bool get adult => widget.ads.sound.settings.adult == true;
+  bool reveal = false;
   @override
   void initState() {
     super.initState();
@@ -37,6 +37,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
           widget.createOnline?.call() ??
           Online(HttpsApi(widget.ads.config.origin), RoomVault());
       online = o;
+      o.charge = widget.ads.sound.settings.wallet.startRoom;
       social = Social(o)..addListener(_sound);
       o.addListener(_updated);
       o.restore();
@@ -54,6 +55,8 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   void _updated() {
     if (!mounted) return;
     final o = online!;
+    if (o.hostPin == null) reveal = false;
+    if (o.room != null && password.text.isNotEmpty) password.clear();
     if (o.room == null ||
         o.room?.status == 'closed' ||
         o.room?.status == 'lobby' ||
@@ -67,9 +70,13 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && reveal) {
+      setState(() => reveal = false);
+    }
     if (state == AppLifecycleState.resumed) {
       online?.resume();
     } else if (state != AppLifecycleState.inactive) {
+      reveal = false;
       social?.stop();
       online?.pause();
     }
@@ -165,7 +172,8 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
               ],
             ),
             gap,
-            if (adult) ...[field('Nama samaran', name, 24), gap],
+            field('Nama samaran', name, 24),
+            gap,
             if (create) ...[
               const Text('Kode 8 digit otomatis • Teman gabung gratis'),
               gap,
@@ -198,20 +206,19 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
                   ? 0.55
                   : 1,
               child: GameButton(
-                create ? 'Buat • 1 Room Card' : 'Gabung gratis',
+                create ? 'Buat • 1 Room Card' : 'Gabung',
                 o == null || o.pending || (create && wallet.cards < 1)
                     ? null
                     : () => o.enter(
                         create ? 'create' : 'join',
-                        adult ? name.text : 'Pemain',
+                        name.text.trim().isEmpty ? 'Pemain' : name.text,
                         count,
                         code: code.text,
                         password: password.text,
-                        redeem: create ? wallet.ticket : null,
                       ),
                 icon: o == null || (create && wallet.cards < 1)
                     ? Icons.lock_outline_rounded
-                    : Icons.arrow_forward_rounded,
+                    : null,
               ),
             ),
             if (o?.pending == true) const LinearProgressIndicator(),
@@ -254,6 +261,24 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
               ),
             ],
           ),
+          if (o.hostPin != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  reveal ? 'Sandi  ${o.hostPin}' : 'Sandi  ••••',
+                  style: strong,
+                ),
+                IconButton(
+                  tooltip: reveal ? 'Sembunyikan sandi' : 'Lihat sandi',
+                  icon: Icon(
+                    reveal ? Icons.visibility_off : Icons.visibility,
+                    color: gold,
+                  ),
+                  onPressed: () => setState(() => reveal = !reveal),
+                ),
+              ],
+            ),
           Text('${r.members.length} dari ${r.capacity} pemain'),
           for (final p in r.members)
             Padding(
@@ -297,7 +322,9 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
                     if (await confirm(
                       context,
                       'Keluar ruang?',
-                      'Anda akan meninggalkan ruang ini.',
+                      r.owner && r.status == 'lobby'
+                          ? 'Room akan ditutup untuk semua pemain.'
+                          : 'Anda akan meninggalkan ruang ini.',
                       'Keluar',
                     )) {
                       social?.stop();

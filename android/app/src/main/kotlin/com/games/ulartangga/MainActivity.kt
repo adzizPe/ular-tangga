@@ -7,6 +7,15 @@ import com.google.android.play.core.install.model.UpdateAvailability
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
+    private var micRequest: io.flutter.plugin.common.MethodChannel.Result? = null
+    private val mic = android.Manifest.permission.RECORD_AUDIO
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8018) {
+            micRequest?.success(checkSelfPermission(mic) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            micRequest = null
+        }
+    }
     private val sound by lazy { GameAudio(this) }
 
     override fun configureFlutterEngine(engine: io.flutter.embedding.engine.FlutterEngine) {
@@ -45,6 +54,14 @@ class MainActivity : FlutterActivity() {
         io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/audio")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "requestMic" -> {
+                        if (checkSelfPermission(mic) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            return@setMethodCallHandler result.success(true)
+                        if (micRequest != null) return@setMethodCallHandler result.success(false)
+                        micRequest = result
+                        requestPermissions(arrayOf(mic), 8018)
+                        return@setMethodCallHandler
+                    }
                     "config" -> return@setMethodCallHandler result.success(listOf(BuildConfig.BANNER, BuildConfig.INTERSTITIAL, BuildConfig.ORIGIN, BuildConfig.REWARDED))
                     "sync" -> sound.sync(call.argument<Boolean>("music")==true, call.argument<Boolean>("effects")==true, call.argument<Boolean>("game")==true)
                     "play" -> sound.play(call.arguments as String)

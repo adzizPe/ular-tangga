@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../core/assets/art.dart';
 import '../game/models/match_state.dart';
 import 'session.dart';
+import '../services/audio/sound.dart';
 
 class Social extends ChangeNotifier {
   Social(this.online);
@@ -34,17 +35,32 @@ class Social extends ChangeNotifier {
     react?.call(seat, key);
   }
 
+  int? _reading;
+  bool _again = false;
+  void _wake() {
+    if (!_active || !speaking) return;
+    _poll?.cancel();
+    if (_reading == _epoch) {
+      _again = true;
+      return;
+    }
+    unawaited(_read(_epoch));
+  }
+
   void start() {
     if (_active || online.room == null || online.room?.status == 'closed') {
       return;
     }
     _active = true;
+    online.voiceUpdate = _wake;
     online.onEmote = _receiveEmote;
     _read(_epoch);
   }
 
   void stop() {
     _active = false;
+    online.voiceUpdate = null;
+    _again = false;
     online.onEmote = null;
     _lastEmote = 0;
     _epoch++;
@@ -71,10 +87,14 @@ class Social extends ChangeNotifier {
   }
 
   Future<void> _read(int gen) async {
+    _reading = gen;
+    final call = _call;
     try {
       final data = await online.social(_cursor);
       if (gen != _epoch) return;
+      if (call != _call) return;
       if (speaking) await _sync(data);
+      if (call != _call) return;
       for (final e in (data['events'] as List).cast<Json>()) {
         if (gen != _epoch) return;
         if (e['id'] <= _cursor) continue;
@@ -110,10 +130,12 @@ class Social extends ChangeNotifier {
       }
     } finally {
       if (gen == _epoch && _active) {
-        _poll = Timer(
-          Duration(seconds: online.live && !speaking ? 3 : 1),
-          () => _read(gen),
-        );
+        _reading = null;
+        final delay = _again
+            ? Duration.zero
+            : Duration(seconds: online.live && !speaking ? 3 : 1);
+        _again = false;
+        _poll = Timer(delay, () => _read(gen));
       }
     }
   }
@@ -135,6 +157,16 @@ class Social extends ChangeNotifier {
     notifyListeners();
     final gen = ++_call;
     try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final allowed = await Sound.channel.invokeMethod<bool>('requestMic');
+        if (gen != _call) return;
+        if (allowed != true) {
+          message =
+              'Izinkan mikrofon di Pengaturan Android → Aplikasi → Ular Tangga → Izin.';
+          leave();
+          return;
+        }
+      }
       final stream = await navigator.mediaDevices.getUserMedia({
         'video': false,
         'audio': {
@@ -148,6 +180,17 @@ class Social extends ChangeNotifier {
         return;
       }
       _stream = stream;
+      if (stream.getAudioTracks().isEmpty) {
+        throw StateError('Mikrofon tidak tersedia');
+      }
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await Helper.setSpeakerphoneOnButPreferBluetooth();
+        } catch (_) {
+          /* Gunakan rute audio sistem. */
+        }
+        if (gen != _call) return;
+      }
       for (final track in stream.getAudioTracks()) {
         track.onEnded = () {
           if (gen == _call) leave();
@@ -160,11 +203,14 @@ class Social extends ChangeNotifier {
         return;
       }
       joining = false;
+      _wake();
+      int missed = 0;
       _beat = Timer.periodic(const Duration(seconds: 5), (_) async {
         try {
-          await _voice(true);
+          await _voice(true, join: missed > 0);
+          missed = 0;
         } catch (_) {
-          if (gen == _call) {
+          if (gen == _call && ++missed >= 2) {
             message = 'Sesi suara berakhir.';
             leave();
           }
@@ -209,12 +255,17 @@ class Social extends ChangeNotifier {
       pc.onTrack = (e) {
         if (_peers[seat]?.pc == pc && e.track.kind == 'audio') {
           _tracks[seat] = e.track..enabled = !deafened;
+          message = '';
+          notifyListeners();
         }
       };
       pc.onConnectionState = (s) {
         if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed &&
             _peers[seat]?.pc == pc) {
           _remove(seat);
+          message = 'Suara terputus. Mencoba menyambung kembali…';
+          notifyListeners();
+          _wake();
         }
       };
       for (final track in _stream!.getAudioTracks()) {

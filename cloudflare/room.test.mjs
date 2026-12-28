@@ -35,14 +35,15 @@ async function api(key,path,data,status=200){
 }
 test('dua klien, sandi, giliran, emote, sinyal audio dan keluar',async()=>{
   const a=token(),b=token();
-  const create={password:'0012',capacity:2,token:a};
+  const create={password:'0012',capacity:2,token:a,name:'  Si   Raja  '};
   const room=await api(a,'rooms',create);
   assert.match(room.code,/^\d{8}$/);
   assert.equal((await api(a,'rooms',create)).code,room.code);
   const path='rooms/'+room.code;
   await api(b,path,undefined,403);
   await api(b,path+'/join',{password:'12',token:b},403);
-  const join=await api(b,path+'/join',{password:'0012',token:b});
+  const join=await api(b,path+'/join',{password:'0012',token:b,name:'Luna'});
+  assert.deepEqual(join.members.map(m=>m.name),['Si Raja','Luna']);
   assert.equal(join.seat,1);
   assert.equal(join.members.length,2);
   assert.equal(join.members[0].id,undefined);
@@ -52,7 +53,7 @@ test('dua klien, sandi, giliran, emote, sinyal audio dan keluar',async()=>{
   const r2=await act(b,r1,'ready');
   await act(b,r2,'start',409);
   const playing=await act(a,r2,'start');
-  assert.equal(playing.game.turn,0);
+  assert.equal(playing.game.turn,0);assert.equal(playing.members[1].name,'Luna');
   assert.equal(playing.deadline-playing.serverTime,30000);
   await act(b,playing,'roll',409);
   const req={action:'roll',actionId:randomUUID(),revision:playing.revision};
@@ -132,5 +133,32 @@ test('live: update privat untuk host, tolak orang luar, emote dan lempar',async 
   push=receive();
   await api(b,path+'/social',{kind:'emote',eventId:randomUUID(),emote:'keren'});
   assert.equal((await push).emote,'keren');
+  const guest=socket(b);t.after(()=>guest.terminate());
+  const guestFrame=async()=>JSON.parse((await once(guest,'message',{signal:AbortSignal.timeout(7000)}))[0].toString());
+  assert.equal((await guestFrame()).seat,1);
+  const sessions=[randomUUID(),randomUUID()];
+  for(const [seat,key] of [a,b].entries()){
+    const events=Promise.all([receive(),guestFrame()]);
+    await api(key,path+'/social',{kind:'voice',session:sessions[seat],enabled:true,join:true,eventId:randomUUID()});
+    assert.deepEqual(await events,[{voiceUpdate:true},{voiceUpdate:true}]);
+  }
+  for(const [seat,key] of [a,b].entries()){
+    const events=Promise.all([receive(),guestFrame()]);
+    await api(key,path+'/social',{kind:'signal',session:sessions[seat],to:1-seat,toSession:sessions[1-seat],
+      description:{type:seat?'answer':'offer',sdp:'v=0\r\nm=audio 9'},eventId:randomUUID()});
+    assert.deepEqual(await events,[{voiceUpdate:true},{voiceUpdate:true}]);
+    const receiver=await api(seat?a:b,path+'/social?after=0');
+    assert.equal(receiver.events.at(-1).description.type,seat?'answer':'offer');
+    assert.ok(receiver.events.filter(e=>e.kind==='signal').every(e=>e.to===1-seat));
+  }
   await api(a,path+'/actions',{action:'leave',actionId:randomUUID(),revision:rev});
+});
+
+test('host keluar sebelum mulai menutup lobi tanpa memindahkan tagihan',async()=>{
+  const a=token(),b=token();
+  const {code}=await api(a,'rooms',{token:a,password:'03',capacity:2});
+  const path='rooms/'+code;
+  const joined=await api(b,path+'/join',{token:b,password:'03'});
+  await api(a,path+'/actions',{action:'leave',actionId:randomUUID(),revision:joined.revision});
+  assert.equal((await api(b,path)).status,'closed');
 });
