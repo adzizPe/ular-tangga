@@ -22,7 +22,7 @@ export function roll(room,now,die=fairDie()) {
     room.deadline=null;
   }else{
     if(die!==6)game.turn=(player+1)%room.capacity;
-    room.deadline=now+30000+1900+360*die+(to!==landing?640:0);
+    room.deadline=now+30000+820+195*die+(to!==landing?320:0);
   }
   room.revision++;
 }

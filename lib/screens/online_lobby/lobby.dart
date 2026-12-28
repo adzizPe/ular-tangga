@@ -167,7 +167,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             gap,
             if (adult) ...[field('Nama samaran', name, 24), gap],
             if (create) ...[
-              const Text('Kode 8 digit dibuat otomatis oleh server.'),
+              const Text('Kode 8 digit otomatis • Teman gabung gratis'),
               gap,
               playerCount(count, (n) => setState(() => count = n)),
             ] else
@@ -175,7 +175,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             gap,
             field('Sandi • 1–4 digit', password, 4),
             gap,
-            if (wallet.cards == 0)
+            if (create && wallet.cards == 0)
               const Text(
                 'Wajib punya 1 Room Card',
                 style: TextStyle(color: gold),
@@ -194,10 +194,12 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             gap,
             AnimatedOpacity(
               duration: const Duration(milliseconds: 100),
-              opacity: o == null || o.pending || wallet.cards < 1 ? 0.55 : 1,
+              opacity: o == null || o.pending || (create && wallet.cards < 1)
+                  ? 0.55
+                  : 1,
               child: GameButton(
-                create ? 'Buat • 1 Room Card' : 'Gabung • 1 Room Card',
-                o == null || o.pending || wallet.cards < 1
+                create ? 'Buat • 1 Room Card' : 'Gabung gratis',
+                o == null || o.pending || (create && wallet.cards < 1)
                     ? null
                     : () => o.enter(
                         create ? 'create' : 'join',
@@ -205,9 +207,9 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
                         count,
                         code: code.text,
                         password: password.text,
-                        redeem: wallet.ticket,
+                        redeem: create ? wallet.ticket : null,
                       ),
-                icon: o == null || wallet.cards < 1
+                icon: o == null || (create && wallet.cards < 1)
                     ? Icons.lock_outline_rounded
                     : Icons.arrow_forward_rounded,
               ),

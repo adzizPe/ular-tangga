@@ -102,6 +102,23 @@ class Wallet extends ChangeNotifier {
     return ok || this[key] == amount;
   }
 
+  static int _day(DateTime now) => now.year * 10000 + now.month * 100 + now.day;
+  bool get claimedGift => this['giftDay'] >= _day(DateTime.now());
+  Future<bool> dailyCoins(DateTime now) => _edit((n) {
+    final day = _day(now);
+    if (this['coinDay'] >= day) return false;
+    n['coinDay'] = day;
+    n['coins'] = coins + 5;
+    return true;
+  });
+  Future<bool> claimGift({DateTime? now}) => _edit((n) {
+    final day = _day(now ?? DateTime.now());
+    if (this['giftDay'] >= day) return false;
+    n['giftDay'] = day;
+    n['cards'] = cards + 1;
+    return true;
+  });
+
   Future<bool> attendanceBonus() => _edit((n) {
     if (this['day14'] == 1) return false;
     n['day14'] = 1;

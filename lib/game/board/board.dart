@@ -115,8 +115,11 @@ class PawnsPainter extends CustomPainter {
         ),
       );
     }
-    final elapsed = ms - line.flight, i = elapsed ~/ TurnTimeline.step;
-    final t = ((elapsed % TurnTimeline.step) / 278).clamp(0.0, 1.0);
+    final elapsed = ms - line.flight, i = elapsed ~/ line.step;
+    final t = ((elapsed % line.step) / (line.online ? 145 : 278)).clamp(
+      0.0,
+      1.0,
+    );
     final from = point(i == 0 ? m.from : m.path[i - 1]), to = point(m.path[i]);
     return line.light
         ? to

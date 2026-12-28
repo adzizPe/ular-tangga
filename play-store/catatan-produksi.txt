@@ -1,3 +1,3 @@
 <id-ID>
-Pilih 2, 3 atau 4 pemain di Vs Komputer. Buka Toko dan Misi dari Pengaturan. Tonton iklan berhadiah di Misi untuk mengumpulkan koin dan Room Card. Tombol masuk room kini menunjukkan kapan kamu bisa bermain. Layar pembuka lebih singkat dan menu utama lebih ringkas.
+Teman kini bisa bergabung gratis dengan kode dan sandi room. Hanya tuan rumah yang memakai 1 Room Card. Dapatkan 5 koin saat membuka game setiap hari dan klaim 1 Room Card harian di Pengaturan. Pembaruan papan serta emote dikirim langsung ke pemain. Intip menu Turnamen yang akan datang.
 </id-ID>

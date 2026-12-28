@@ -47,6 +47,7 @@ class _GameState extends State<Game>
       origins = List.generate(4, (_) => GlobalKey());
   final cardFrames = List.generate(4, (_) => ValueNotifier<int>(0));
   final faces = List.filled(4, 1);
+  final anchors = List.generate(4, (_) => LayerLink());
   final bubbles = <int, String>{};
   final timers = <int, Timer>{};
   static const turnSeconds = 30;
@@ -233,7 +234,7 @@ class _GameState extends State<Game>
     tick?.cancel();
     remaining = turnSeconds;
     final move = next.last!;
-    final timeline = TurnTimeline(move, light);
+    final timeline = TurnTimeline(move, light, online: online != null);
     if (next.winner != null && !light) {
       precacheImage(const AssetImage(confetti), context);
     }
@@ -495,28 +496,32 @@ class _GameState extends State<Game>
   Widget _player(int i, bool compact, {bool short = false}) =>
       ValueListenableBuilder<int>(
         valueListenable: cardFrames[i],
-        builder: (_, value, child) => PlayerCard(
-          seat: i,
-          name: name(i) + (online != null && i == self ? ' (Kamu)' : ''),
-          position: busy && i == active ? square : game.positions[i],
-          face: faces[i],
-          origin: origins[i],
-          active: i == active,
-          cpu: widget.mode == Mode.cpu && i != 0,
-          compact: compact,
-          short: short,
-          busy: busy,
-          bonus: i == active && !busy && game.bonus,
-          seconds: !busy && game.winner == null && i == active && !bot
-              ? remaining
-              : null,
-          emote: bubbles[i],
-          onEmote: (widget.mode == Mode.local || self == i)
-              ? () => _chooseEmote(i)
-              : null,
-          onRoll: ready && i == active && !bot && (online?.can('roll') ?? true)
-              ? () => _roll(i)
-              : null,
+        builder: (_, value, child) => CompositedTransformTarget(
+          link: anchors[i],
+          child: PlayerCard(
+            seat: i,
+            name: name(i) + (online != null && i == self ? ' (Kamu)' : ''),
+            position: busy && i == active ? square : game.positions[i],
+            face: faces[i],
+            origin: origins[i],
+            active: i == active,
+            cpu: widget.mode == Mode.cpu && i != 0,
+            compact: compact,
+            short: short,
+            busy: busy,
+            bonus: i == active && !busy && game.bonus,
+            seconds: !busy && game.winner == null && i == active && !bot
+                ? remaining
+                : null,
+            emote: bubbles[i],
+            onEmote: (widget.mode == Mode.local || self == i)
+                ? () => _chooseEmote(i)
+                : null,
+            onRoll:
+                ready && i == active && !bot && (online?.can('roll') ?? true)
+                ? () => _roll(i)
+                : null,
+          ),
         ),
       );
 
@@ -792,6 +797,37 @@ class _GameState extends State<Game>
                 );
               },
             ),
+            for (final i in seats)
+              if (bubbles[i] != null)
+                Positioned(
+                  width: 40,
+                  height: 40,
+                  left: 0,
+                  top: 0,
+                  child: IgnorePointer(
+                    child: CompositedTransformFollower(
+                      link: anchors[i],
+                      showWhenUnlinked: false,
+                      targetAnchor: rows.top.contains(i)
+                          ? Alignment.bottomCenter
+                          : Alignment.topCenter,
+                      followerAnchor: rows.top.contains(i)
+                          ? Alignment.topCenter
+                          : Alignment.bottomCenter,
+                      offset: Offset(
+                        0,
+                        rows.top.contains(i)
+                            ? 2
+                            : (i == active && game.bonus ? -14 : -2),
+                      ),
+                      child: art(
+                        'emoji/emote-${bubbles[i]}',
+                        height: 40,
+                        label: '${name(i)}, ${bubbles[i]}',
+                      ),
+                    ),
+                  ),
+                ),
             if (t != null)
               IgnorePointer(
                 child: RepaintBoundary(

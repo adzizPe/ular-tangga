@@ -270,19 +270,6 @@ class PlayerCard extends StatelessWidget {
               ),
             ),
           ),
-        if (emote != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: bonus ? -53 : -41,
-            child: IgnorePointer(
-              child: art(
-                'emoji/emote-$emote',
-                height: 40,
-                label: '$name, $emote',
-              ),
-            ),
-          ),
       ],
     );
   }

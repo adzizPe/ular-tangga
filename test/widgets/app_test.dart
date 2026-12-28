@@ -167,6 +167,7 @@ Future<void> loadImages(WidgetTester tester) async {
           .expand<ImageProvider>(
             (name) => [
               AssetImage(name),
+              if (name == trophy) ResizeImage(AssetImage(name), height: 360),
               if (name.contains('/emoji/'))
                 ResizeImage(AssetImage(name), width: 160),
               if (name.contains('/dice/') || name.contains('/store/'))
@@ -269,6 +270,7 @@ void main() {
         day == 14 ? findsOneWidget : findsNothing,
       );
       expect(ads.menu, false);
+      expect(ads.sound.settings.wallet.coins, 5);
       expect(ads.sound.settings.wallet.cards, day == 14 ? 1 : 0);
       await screenshot(t, 'absen-$day');
       await t.tap(find.text('Kembali ke menu'));
@@ -342,54 +344,51 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
   });
-  test(
-    'Room privat menolak format salah dan memotong satu kartu hanya saat masuk',
-    () async {
-      final o = Online(_RoomFixture(), _NoSession(), automatic: false);
-      addTearDown(o.dispose);
-      int spent = 0;
-      Future<bool> pay() async {
-        spent++;
-        return true;
-      }
+  test('Tamu tidak membayar kartu, termasuk saat permintaan diulang', () async {
+    final o = Online(_RoomFixture(), _NoSession(), automatic: false);
+    addTearDown(o.dispose);
+    int spent = 0;
+    Future<bool> pay() async {
+      spent++;
+      return true;
+    }
 
-      for (final pair in [
-        ('12345678', ''),
-        ('12345678', '12345'),
-        ('AB345678', '12'),
-        ('12345677', '1'),
-      ]) {
-        await o.enter(
-          'join',
-          'Ayu',
-          4,
-          code: pair.$1,
-          password: pair.$2,
-          redeem: pay,
-        );
-        expect(o.room, isNull);
-        expect(spent, 0);
-      }
+    for (final pair in [
+      ('12345678', ''),
+      ('12345678', '12345'),
+      ('AB345678', '12'),
+      ('12345677', '1'),
+    ]) {
       await o.enter(
         'join',
         'Ayu',
         4,
-        code: '12345678',
-        password: '0012',
+        code: pair.$1,
+        password: pair.$2,
         redeem: pay,
       );
-      expect(o.room?.code, '12345678');
-      await o.enter(
-        'join',
-        'Ayu',
-        4,
-        code: '12345678',
-        password: '0012',
-        redeem: pay,
-      );
-      expect(spent, 1);
-    },
-  );
+      expect(o.room, isNull);
+      expect(spent, 0);
+    }
+    await o.enter(
+      'join',
+      'Ayu',
+      4,
+      code: '12345678',
+      password: '0012',
+      redeem: pay,
+    );
+    expect(o.room?.code, '12345678');
+    await o.enter(
+      'join',
+      'Ayu',
+      4,
+      code: '12345678',
+      password: '0012',
+      redeem: pay,
+    );
+    expect(spent, 0);
+  });
   testWidgets('menu tanpa pertanyaan usia dan posisi tombol stabil', (t) async {
     final previous = ConsentInformation.instance;
     ConsentInformation.instance = _PendingConsent();
@@ -653,6 +652,20 @@ void main() {
       await t.pumpAndSettle();
       expect(identical(tex.load(), tex.load()), isTrue);
       await screenshot(t, 'menu');
+      await t.tap(find.text('Turnamen'));
+      await t.pumpAndSettle();
+      expect(find.text('Turnamen Rimba'), findsOneWidget);
+      await screenshot(t, 'turnamen');
+      await t.tap(find.text('Kembali ke menu').last);
+      await t.pumpAndSettle();
+      await t.longPress(find.byKey(const ValueKey('ad-status')));
+      await t.pumpAndSettle();
+      expect(find.text('Status iklan'), findsOneWidget);
+      await t.tap(find.text('Periksa lagi'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'status-iklan');
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
       expect(find.byType(MenuBanner), findsNothing);
       await t.tap(find.text('Pengaturan'));
       await t.pumpAndSettle();
@@ -675,14 +688,19 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Gerak ringan'), findsNothing);
       expect(find.text('Selesai'), findsNothing);
-      await t.tap(find.text('Informasi'));
+      expect(find.text('Informasi'), findsNothing);
+      final wallet = ads.sound.settings.wallet;
+      final before = wallet.cards;
+      await t.tap(find.text('Klaim'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Kebijakan privasi'));
+      expect(wallet.cards, before + 1);
+      expect(find.text('Hadiah diklaim'), findsOneWidget);
+      await screenshot(t, 'klaim');
+      await t.tap(find.text('Keluar'));
       await t.pumpAndSettle();
-      expect(find.text('azuriumstudio@gmail.com'), findsOneWidget);
-      await t.tap(find.byTooltip('Tutup').last);
-      await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Tutup').last);
+      expect(find.text('Ya, keluar'), findsOneWidget);
+      await screenshot(t, 'keluar');
+      await t.tap(find.text('Batal'));
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
@@ -724,6 +742,18 @@ void main() {
       );
       expect(bubble.bottom, lessThanOrEqualTo(sender.top));
       await screenshot(t, 'reaksi');
+      await t.tap(find.byTooltip('Emote Pemain 2'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('tertawa').last);
+      await t.pumpAndSettle();
+      final upper = t.getRect(
+        find.byWidgetPredicate((w) => w is PlayerCard && w.seat == 1),
+      );
+      expect(
+        t.getRect(find.bySemanticsLabel('Pemain 2, tertawa')).top,
+        greaterThanOrEqualTo(upper.bottom),
+      );
+      await screenshot(t, 'reaksi-atas');
       await t.pump(const Duration(seconds: 3));
       await t.tap(find.byTooltip('Emote Pemain 1'));
       await t.pumpAndSettle();
@@ -856,6 +886,13 @@ void main() {
       await t.pumpAndSettle();
       expect(online.room, isNull);
       await screenshot(t, 'room-locked');
+      await t.tap(find.text('Join Room'));
+      await t.pumpAndSettle();
+      expect(find.text('Gabung gratis'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
+      await screenshot(t, 'gratis');
+      await t.tap(find.text('Buat Room'));
+      await t.pumpAndSettle();
       for (int i = 0; i < 5; i++) {
         await ads.sound.settings.wallet.watch(i);
       }
@@ -868,6 +905,7 @@ void main() {
       await t.enterText(find.byType(TextField).last, '1234');
       await t.tap(find.text('Buat • 1 Room Card'));
       await t.pumpAndSettle();
+      expect(ads.sound.settings.wallet.cards, 0);
       await screenshot(t, 'lobi');
       await t.tap(find.text('Mulai'));
       await t.pumpAndSettle();

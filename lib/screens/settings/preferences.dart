@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import '../../services/storage/wallet.dart';
 import 'package:flutter/material.dart';
 import '../../ads/ads.dart';
 import '../main_menu/shop.dart';
@@ -79,67 +81,111 @@ Future<void> help(BuildContext context, {Ads? ads}) => dialog(
     ]),
   ),
 );
-Future<void> info(BuildContext context, Ads ads) => dialog(
-  context,
-  Builder(
-    builder: (ctx) => Panel('Informasi', [
-      GameButton(
-        'Kebijakan privasi',
-        () => dialog(
-          ctx,
-          Builder(
-            builder: (inner) => Panel('Kebijakan privasi', [
-              const Text(
-                'Ular Tangga • Azurium Digital Studio\n26 Desember 2026',
-                textAlign: TextAlign.center,
-              ),
-              gap,
-              const Text(
-                'Permainan lokal tidak memerlukan akun. Pengaturan, progres dan tanggal absensi tersimpan di perangkat sampai data aplikasi dihapus atau aplikasi dicopot. Absensi tidak dikirim ke studio.',
-              ),
-              gap,
-              const Text(
-                'Google Play dapat memeriksa pembaruan dengan informasi aplikasi dan perangkat. Iklan nonpersonalisasi memakai pengaturan anak untuk semua pemain setelah pemeriksaan privasi Google. Koin, Room Card, pembelian item dan progres misi disimpan di perangkat. Iklan berhadiah bersifat pilihan. Google dapat memproses alamat IP, ID perangkat, interaksi dan diagnostik untuk iklan, pengukuran serta pencegahan penipuan.',
-              ),
-              gap,
-              if (ads.config.origin.isNotEmpty)
-                const Text(
-                  'Mode online mengirim nama, aksi dan status ruang ke server. Token sesi disimpan secara aman. Suara hanya untuk dewasa setelah izin mikrofon dan dapat mengungkap alamat IP kepada peserta lain.',
+
+class _Gift extends StatelessWidget {
+  const _Gift(this.wallet);
+  final Wallet wallet;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: wallet,
+    builder: (_, child) {
+      final used = wallet.claimedGift;
+      return Press(
+        enabled: !used,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: used ? Colors.white24 : gold, width: 1.5),
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              colors: used
+                  ? const [Color(0xff164137), pine]
+                  : const [
+                      Color(0xff743623),
+                      Color(0xff93431b),
+                      Color(0xff55241e),
+                    ],
+            ),
+          ),
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              foregroundColor: cream,
+              overlayColor: gold,
+            ),
+            onPressed: used
+                ? null
+                : () async {
+                    final ok = await wallet.claimGift();
+                    if (context.mounted && !ok && !wallet.claimedGift) {
+                      notice(context, 'Gagal menyimpan hadiah. Coba lagi.');
+                    }
+                  },
+            child: Row(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Transform.rotate(
+                      angle: -.12,
+                      child: art('store/card', width: 44, height: 44),
+                    ),
+                    const Positioned(
+                      top: -2,
+                      right: -3,
+                      child: Icon(Icons.auto_awesome, size: 16, color: gold),
+                    ),
+                  ],
                 ),
-              if (ads.config.origin.isEmpty)
-                const Text(
-                  'Permainan lokal tidak membuka ruang online atau menggunakan mikrofon. Iklan nonpersonalisasi dapat muncul di menu dan saat melanjutkan dari hasil pertandingan. Jika tersedia, ubah pilihan persetujuan di Pengaturan.',
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        used ? 'Hadiah diklaim' : 'Hadiah harian',
+                        style: strong.copyWith(color: gold, fontSize: 12),
+                      ),
+                      Text(
+                        used ? 'Kembali besok' : '1 Room Card gratis',
+                        style: titleStyle.copyWith(fontSize: 17),
+                      ),
+                    ],
+                  ),
                 ),
-              gap,
-              const Text(
-                'Orang tua dan pemain dapat menghubungi kami untuk pertanyaan atau penghapusan data.',
-              ),
-              const SelectableText('azuriumstudio@gmail.com'),
-              gap,
-              GameButton('Selesai', () => Navigator.pop(inner)),
-            ]),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: used ? Colors.white12 : gold,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          used ? Icons.check_rounded : Icons.redeem_rounded,
+                          color: used ? gold : pine,
+                          size: 18,
+                        ),
+                        if (!used)
+                          Text(
+                            'Klaim',
+                            style: strong.copyWith(color: pine, fontSize: 13),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        skin: 'tombol-sekunder',
-      ),
-      Press(
-        enabled: true,
-        child: TextButton(
-          onPressed: () => showLicensePage(
-            context: ctx,
-            applicationName: 'Ular Tangga',
-            applicationVersion: '8.0.5',
-            applicationLegalese: 'Azurium Digital Studio',
-          ),
-          child: const Text(
-            'Lisensi perangkat lunak',
-            style: TextStyle(color: gold),
-          ),
-        ),
-      ),
-    ]),
-  ),
-);
+      );
+    },
+  );
+}
 
 class Preferences extends StatelessWidget {
   const Preferences(this.ads, {this.reset, this.inMenu = false, super.key});
@@ -214,15 +260,25 @@ class Preferences extends StatelessWidget {
           GameButton('Pilihan privasi', ads.options, skin: 'tombol-sekunder'),
         ],
         gap,
-        if (inMenu) ...[
-          ShopLinks(ads),
-          gap,
-          GameButton(
-            'Informasi',
-            () => info(ctx, ads),
-            skin: 'tombol-sekunder',
-          ),
-        ],
+        if (inMenu) ...[ShopLinks(ads), gap],
+        _Gift(s.wallet),
+        gap,
+        GameButton(
+          'Keluar',
+          () async {
+            if (await confirm(
+                  ctx,
+                  'Keluar dari game?',
+                  'Tutup aplikasi Ular Tangga?',
+                  'Ya, keluar',
+                ) &&
+                ctx.mounted) {
+              await SystemNavigator.pop();
+            }
+          },
+          icon: Icons.exit_to_app_rounded,
+          skin: 'tombol-peringatan',
+        ),
         const Padding(
           padding: EdgeInsets.only(top: 14),
           child: Center(

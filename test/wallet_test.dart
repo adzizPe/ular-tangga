@@ -3,6 +3,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ular_tangga/services/storage/wallet.dart';
 
 void main() {
+  test(
+    'Bonus harian berbeda tanggal, tidak ganda setelah restart atau jam mundur',
+    () async {
+      SharedPreferences.setMockInitialValues({'wallet.v1': '{"welcome":1}'});
+      final db = await SharedPreferences.getInstance();
+      final w = Wallet(db);
+      final today = DateTime(2026, 12, 31);
+      final tomorrow = DateTime(2027, 1, 1);
+      await Future.wait([
+        w.dailyCoins(today),
+        w.dailyCoins(today),
+        w.claimGift(now: today),
+      ]);
+      expect(w.coins, 5);
+      final next = Wallet(db);
+      expect(await next.dailyCoins(tomorrow), true);
+      expect(await next.claimGift(now: tomorrow), true);
+      expect(await next.dailyCoins(today), false);
+      expect(await next.claimGift(now: today), false);
+      expect(next.coins, 10);
+      expect(next.cards, 2);
+    },
+  );
+  test(
+    'Hadiah sekali meski diketuk bersamaan, dipakai dan dibuka ulang',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await SharedPreferences.getInstance();
+      final w = Wallet(db);
+      expect(await Future.wait([w.claimGift(), w.claimGift()]), [true, false]);
+      expect(w.cards, 1);
+      expect(await w.ticket(), true);
+      await db.reload();
+      final again = Wallet(db);
+      expect(await again.claimGift(), false);
+      expect(again.cards, 0);
+      expect(await again.attendanceBonus(), true);
+      expect(again.cards, 1);
+    },
+  );
   test('Misi berulang, duplikasi reward, pembelian dan penyimpanan', () async {
     SharedPreferences.setMockInitialValues({});
     final db = await SharedPreferences.getInstance();

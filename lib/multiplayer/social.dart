@@ -22,16 +22,31 @@ class Social extends ChangeNotifier {
       joining = false;
   bool get speaking => _stream != null && !joining;
   void Function(int seat, String emote)? react;
+  int _lastEmote = 0;
+  void _receiveEmote(int seat, String key, int id) {
+    if (!_active ||
+        id <= _lastEmote ||
+        seat == online.room?.seat ||
+        !emotes.contains(key)) {
+      return;
+    }
+    _lastEmote = id;
+    react?.call(seat, key);
+  }
+
   void start() {
     if (_active || online.room == null || online.room?.status == 'closed') {
       return;
     }
     _active = true;
+    online.onEmote = _receiveEmote;
     _read(_epoch);
   }
 
   void stop() {
     _active = false;
+    online.onEmote = null;
+    _lastEmote = 0;
     _epoch++;
     _poll?.cancel();
     _cursor = 0;
@@ -68,7 +83,7 @@ class Social extends ChangeNotifier {
             e['seat'] != online.room?.seat &&
             data['serverTime'] - e['at'] < 3500 &&
             emotes.contains(e['emote'])) {
-          react?.call(e['seat'], e['emote']);
+          _receiveEmote(e['seat'], e['emote'], e['id']);
         }
         if (e['kind'] == 'signal' && speaking && e['toSession'] == _session) {
           final peer = _peers[e['seat']];
@@ -95,7 +110,10 @@ class Social extends ChangeNotifier {
       }
     } finally {
       if (gen == _epoch && _active) {
-        _poll = Timer(const Duration(seconds: 1), () => _read(gen));
+        _poll = Timer(
+          Duration(seconds: online.live && !speaking ? 3 : 1),
+          () => _read(gen),
+        );
       }
     }
   }

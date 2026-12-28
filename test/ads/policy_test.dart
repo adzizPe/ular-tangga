@@ -31,6 +31,19 @@ class _OfflineConsent extends Fake implements ConsentInformation {
   }
 }
 
+class _DelayedConsent extends _OfflineConsent {
+  late OnConsentInfoUpdateSuccessListener resolve;
+  @override
+  void requestConsentInfoUpdate(
+    ConsentRequestParameters params,
+    OnConsentInfoUpdateSuccessListener successListener,
+    OnConsentInfoUpdateFailureListener failureListener,
+  ) {
+    requests++;
+    resolve = successListener;
+  }
+}
+
 class TestAd extends Fake implements InterstitialAd {
   @override
   FullScreenContentCallback<InterstitialAd>? fullScreenContentCallback;
@@ -73,6 +86,9 @@ void main() {
     'Misi hanya menerima reward dari callback AdMob saat panel aktif',
     () async {
       SharedPreferences.setMockInitialValues({});
+      final previous = ConsentInformation.instance;
+      ConsentInformation.instance = _OfflineConsent();
+      addTearDown(() => ConsentInformation.instance = previous);
       final fixture = RewardFixture();
       final ads = Ads(
         Sound(Settings(await SharedPreferences.getInstance())),
@@ -89,7 +105,12 @@ void main() {
       );
       addTearDown(ads.dispose);
       expect(await ads.reward(() => true), false);
+      expect(ads.rewardError, contains('UMP 2'));
       ads.consented = true;
+      await ads.recheck();
+      expect(ads.status('Video'), 'Siap ditonton di Misi');
+      expect(ads.impressions('Video'), 0);
+      expect(fixture.shown, 0);
       expect(await ads.reward(() => false), false);
       expect(fixture.shown, 0);
       expect(await ads.reward(() => true), false);
@@ -129,6 +150,29 @@ void main() {
       ads.menu = false;
       ads.consent();
       expect(consent.requests, 1);
+    },
+  );
+  test(
+    'Misi menunggu pemeriksaan menu yang masih berlangsung tanpa permintaan ganda',
+    () async {
+      final previous = ConsentInformation.instance;
+      final consent = _DelayedConsent();
+      ConsentInformation.instance = consent;
+      addTearDown(() => ConsentInformation.instance = previous);
+      SharedPreferences.setMockInitialValues({});
+      final ads = Ads(
+        Sound(Settings(await SharedPreferences.getInstance())),
+        await Config.read(),
+      )..menu = true;
+      addTearDown(ads.dispose);
+      ads.consent();
+      ads.menu = false;
+      final result = ads.reward(() => true);
+      consent.resolve();
+      expect(await result, false);
+      expect(consent.requests, 1);
+      expect(consent.checks, 1);
+      expect(ads.rewardError, contains('belum mengizinkan'));
     },
   );
   test(

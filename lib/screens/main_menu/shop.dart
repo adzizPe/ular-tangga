@@ -128,7 +128,7 @@ class _ShopState extends State<Shop> {
             ? 'Hadiah masuk ke saldo.'
             : earned
             ? 'Hadiah gagal disimpan.'
-            : 'Iklan belum tersedia atau belum selesai. Coba lagi nanti.';
+            : widget.ads.rewardError;
       });
     }
   }

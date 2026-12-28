@@ -100,3 +100,37 @@ test('empat pemain, room penuh, dan lempar otomatis setelah 30 detik',async()=>{
   assert.equal(next.game.last.player,0);
   assert.equal(next.game.turn,next.game.last.die===6?0:1);
 });
+
+test('live: update privat untuk host, tolak orang luar, emote dan lempar',async t=>{
+  const {default:WebSocket}=await import('ws');
+  const {once}=await import('node:events');
+  const a=token(),b=token();
+  const r=await api(a,'rooms',{password:'0021',capacity:2,token:a});
+  const path='rooms/'+r.code;
+  const socket=key=>new WebSocket(base.replace(/^http/,'ws')+path+'/live',{headers:{Authorization:'Bearer '+key},handshakeTimeout:7000});
+  const outsider=socket(b);
+  const [,rejected]=await once(outsider,'unexpected-response');
+  assert.equal(rejected.statusCode,403);rejected.resume();outsider.on("error",()=>{});outsider.terminate();
+  const ws=socket(a);t.after(()=>ws.terminate());
+  const receive=async()=>JSON.parse((await once(ws,'message',{signal:AbortSignal.timeout(7000)}))[0].toString());
+  assert.equal((await receive()).seat,0);
+  let push=receive();
+  const join=await api(b,path+'/join',{password:'0021',token:b});
+  const update=await push;
+  assert.equal(update.seat,0);assert.equal(update.members.length,2);
+  assert.ok(!JSON.stringify(update).includes(a));assert.equal(update.members[1].id,undefined);
+  let rev=join.revision;
+  for(const [key,action] of [[a,'ready'],[b,'ready'],[a,'start'],[a,'roll']]){
+    push=receive();
+    const start=Date.now();
+    const response=await api(key,path+'/actions',{action,actionId:randomUUID(),ready:true,revision:rev});
+    const frame=await push;
+    console.log(action,Date.now()-start,'ms');
+    assert.equal(frame.revision,response.revision);
+    assert.deepEqual(frame.game,response.game);rev=response.revision;
+  }
+  push=receive();
+  await api(b,path+'/social',{kind:'emote',eventId:randomUUID(),emote:'keren'});
+  assert.equal((await push).emote,'keren');
+  await api(a,path+'/actions',{action:'leave',actionId:randomUUID(),revision:rev});
+});

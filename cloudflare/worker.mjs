@@ -40,11 +40,11 @@ export default {
     if(!url.pathname.startsWith(prefix))return fail(404);
     const path=url.pathname.slice(prefix.length);
     if(path==='health'&&req.method==='GET')return json({ok:true,service:'ular-tangga'});
-    const match=/^rooms(?:\/([0-9]{8})(?:\/(join|actions|social))?)?$/.exec(path);
+    const match=/^rooms(?:\/([0-9]{8})(?:\/(join|actions|social|live))?)?$/.exec(path);
     if(!match)return fail(404);
     const op=match[2]??(match[1]?'read':'create');
     const post=req.method==='POST';
-    if(!(post||req.method==='GET')||(op!=='social'&&post===(op==='read')))return fail(405);
+    if(!(post||req.method==='GET')||(op!=='social'&&post===((op==='read'||op==='live'))))return fail(405);
     const token=/^Bearer ([a-f0-9]{48})$/.exec(req.headers.get('Authorization')??'')?.[1];
     if(!token)return fail(401);
     let data=null;
@@ -61,6 +61,10 @@ export default {
     // Satu token pembuatan menghasilkan kode yang sama saat respons pertama hilang.
     const code=match[1]??String(parseInt((await hash('room/'+token)).slice(0,12),16)%100000000).padStart(8,'0');
     const room=env.ROOMS.get(env.ROOMS.idFromName(code));
+    if(op==='live'){
+      if(req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return fail(400);
+      return room.fetch('https://internal/live',{headers:{Upgrade:'websocket','X-Member':identity}});
+    }
     return room.handle(code,identity,op,data,Number(url.searchParams.get('after')??0));
   }
 };
@@ -71,6 +75,38 @@ export class Room extends DurableObject {
   cursor=0;
   seen=new Map();
   credentials=null;
+
+  snapshot(r,seat,now){
+    return {code:r.code,seat,capacity:r.capacity,hostSeat:r.hostSeat,status:r.status,game:r.game,
+      revision:r.revision,deadline:r.deadline,serverTime:now,expiresAt:r.expiresAt,reason:r.reason,
+      members:r.members.map(m=>({seat:m.seat,name:m.name,ready:m.ready,connected:now-(this.seen.get(m.seat)??0)<15000}))};
+  }
+  async fetch(req){
+    const id=req.headers.get('X-Member');
+    const r=await this.ctx.storage.get('room');
+    if(!r||r.expiresAt<=Date.now()||r.status==='closed')return fail(404);
+    const member=r.members.find(m=>m.id===id);
+    if(!member)return fail(403);
+    const [client,server]=Object.values(new WebSocketPair());
+    for(const old of this.ctx.getWebSockets(id))old.close(1000,'Reconnected');
+    this.ctx.acceptWebSocket(server,[id]);
+    this.seen.set(member.seat,Date.now());
+    server.send(JSON.stringify(this.snapshot(r,member.seat,Date.now())));
+    return new Response(null,{status:101,webSocket:client});
+  }
+  webSocketMessage(ws){ws.close(1008,'Read only');}
+  webSocketClose(ws){ws.close(1000);}
+  webSocketError(ws){ws.close(1011);}
+  publish(r){
+    for(const ws of this.ctx.getWebSockets()){
+      try{
+        const [id]=this.ctx.getTags(ws);
+        const m=r.members.find(member=>member.id===id);
+        if(m)ws.send(JSON.stringify(this.snapshot(r,m.seat,Date.now())));
+        if(!m||r.status==='closed')ws.close(1000);
+      }catch{/* HTTP clients resync independently. */}
+    }
+  }
 
   async handle(code,id,op,data,after){
     const response=await this.ctx.blockConcurrencyWhile(async()=>{
@@ -146,9 +182,7 @@ export class Room extends DurableObject {
           await this.save(r);
         }
       }
-      return json({code,seat,capacity:r.capacity,hostSeat:r.hostSeat,status:r.status,game:r.game,
-        revision:r.revision,deadline:r.deadline,serverTime:now,expiresAt:r.expiresAt,reason:r.reason,
-        members:r.members.map(m=>({seat:m.seat,name:m.name,ready:m.ready,connected:now-(this.seen.get(m.seat)??0)<15000}))});
+      return json(this.snapshot(r,seat,now));
     });
     if(response instanceof Response)return response;
     const rtc=response.voices.some(v=>v.seat===response.mine)?await this.ice():{iceServers:[]};
@@ -157,6 +191,7 @@ export class Room extends DurableObject {
   async save(r){
     await this.ctx.storage.put('room',r);
     await this.ctx.storage.setAlarm(r.deadline??r.expiresAt);
+    this.publish(r);
   }
   async alarm(){
     const r=await this.ctx.storage.get('room'),now=Date.now();
@@ -168,6 +203,7 @@ export class Room extends DurableObject {
     this.voices.clear();this.events=[];this.credentials=null;
   }
   async clear(){
+    for(const ws of this.ctx.getWebSockets())ws.close(1000);
     this.resetSocial();this.seen.clear();
     await this.ctx.storage.deleteAlarm();await this.ctx.storage.deleteAll();
   }
@@ -203,6 +239,11 @@ export class Room extends DurableObject {
     }else return fail(400);
     e.id=this.cursor=Math.max(now,this.cursor+1);
     this.events.push(e);
+    if(e.kind==='emote'){
+      for(const ws of this.ctx.getWebSockets()){
+        try{ws.send(JSON.stringify({emote:e.emote,seat,id:e.id}));}catch{}
+      }
+    }
     while(this.events.length>48||this.events.reduce((n,x)=>n+(x.description?.sdp.length??0),0)>200000)this.events.shift();
     return json({ok:true});
   }

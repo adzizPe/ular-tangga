@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
@@ -39,10 +40,91 @@ class Online extends ChangeNotifier {
   bool get saved => _code.isNotEmpty;
   bool can(String action) =>
       active && connected && !pending && room?.allows(action) == true;
+  WebSocket? _socket;
+  bool _opening = false;
+  int _link = 0;
+  DateTime _nextTry = DateTime.fromMillisecondsSinceEpoch(0);
+  bool get live => _socket != null;
+  void Function(int seat, String key, int id)? onEmote;
+
+  void _disconnect() {
+    _link++;
+    _opening = false;
+    final old = _socket;
+    _socket = null;
+    old?.close();
+    _nextTry = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  Future<void> _connect() async {
+    final client = api;
+    if (client is! HttpsApi ||
+        _code.length != 8 ||
+        live ||
+        _opening ||
+        DateTime.now().isBefore(_nextTry)) {
+      return;
+    }
+    final link = ++_link;
+    _opening = true;
+    void lost() {
+      if (link != _link) return;
+      _disconnect();
+      _nextTry = DateTime.now().add(const Duration(seconds: 10));
+      if (active && saved && !pending) unawaited(refresh());
+    }
+
+    try {
+      final ws = await client.live(_code, _token);
+      if (link != _link || !active || !saved) {
+        await ws.close();
+        return;
+      }
+      _opening = false;
+      _socket = ws;
+      ws.listen(
+        (raw) {
+          if (link != _link || !active) return;
+          try {
+            final data = jsonDecode(raw as String) as Json;
+            if (data.containsKey('emote')) {
+              onEmote?.call(data['seat'], data['emote'], data['id']);
+              return;
+            }
+            if (data['code'] != _code ||
+                data['revision'] < (room?.revision ?? 0)) {
+              return;
+            }
+            _accept(data, animate: connected);
+            notifyListeners();
+            if (!pending) _schedule();
+          } catch (_) {
+            lost();
+          }
+        },
+        onDone: lost,
+        onError: (Object _) => lost(),
+        cancelOnError: true,
+      );
+    } catch (_) {
+      lost();
+    }
+  }
+
   void _schedule() {
     _poll?.cancel();
     if (active && automatic && saved && room?.status != 'closed') {
-      _poll = Timer(Duration(milliseconds: connected ? 1500 : 4000), refresh);
+      if (connected) unawaited(_connect());
+      _poll = Timer(
+        Duration(
+          milliseconds: !connected
+              ? 2000
+              : live
+              ? 9000
+              : 850,
+        ),
+        refresh,
+      );
     }
   }
 
@@ -117,7 +199,7 @@ class Online extends ChangeNotifier {
     if (!active || pending || saved) return;
     if (password != null &&
         (!RegExp(r'^[0-9]{1,4}$').hasMatch(password) ||
-            redeem == null ||
+            operation != 'join' && redeem == null ||
             operation == 'join' && !RegExp(r'^[0-9]{8}$').hasMatch(code))) {
       error = 'Periksa kode room dan sandi 1–4 digit.';
       notifyListeners();
@@ -165,7 +247,7 @@ class Online extends ChangeNotifier {
             snapshot.status != 'lobby') {
           throw const ApiError(422);
         }
-        if (!await redeem!()) {
+        if (operation != 'join' && !await redeem!()) {
           throw const ApiError(402);
         }
         if (gen != _epoch) return;
@@ -201,6 +283,7 @@ class Online extends ChangeNotifier {
       if (active && seq == _sequence) _accept(data, animate: connected);
     } catch (e) {
       if (active && seq == _sequence) {
+        if (live && e is ApiError && e.status == 0) return;
         _fail(e);
         if (e is ApiError && (e.status == 403 || e.status == 404)) {
           await forget(keepError: true);
@@ -261,6 +344,7 @@ class Online extends ChangeNotifier {
     'eventId': const Uuid().v4(),
   });
   Future<void> forget({bool keepError = false}) async {
+    _disconnect();
     _epoch++;
     _sequence++;
     _poll?.cancel();
@@ -280,6 +364,7 @@ class Online extends ChangeNotifier {
   }
 
   void pause() {
+    _disconnect();
     active = false;
     connected = false;
     _sequence++;

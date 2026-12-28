@@ -41,8 +41,9 @@ class CalendarButton extends StatelessWidget {
 }
 
 class AttendancePanel extends StatelessWidget {
-  const AttendancePanel(this.attendance, {super.key});
+  const AttendancePanel(this.attendance, {this.coins = 0, super.key});
   final Attendance attendance;
+  final int coins;
 
   Widget _day(int day) {
     final done = day <= attendance.count;
@@ -133,6 +134,22 @@ class AttendancePanel extends StatelessWidget {
         ),
       ),
       gap,
+      if (coins > 0) ...[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.monetization_on_rounded, color: gold),
+            const SizedBox(width: 6),
+            Flexible(
+              child: label(
+                'Bonus harian +5 koin',
+                style: strong.copyWith(color: gold),
+              ),
+            ),
+          ],
+        ),
+        gap,
+      ],
       _week(1),
       gap,
       _week(8),

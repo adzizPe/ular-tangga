@@ -13,11 +13,11 @@ Ketuk dadu di kartu pemainmu dan lihat ke mana pionmu melangkah. Naik lewat tang
 Setiap giliran berlangsung hingga 30 detik. Kalau waktunya habis, dadu dilempar otomatis. Ketuk potret karakter untuk mengirim emote sambil menunggu giliran.
 
 TOKO DAN MISI
-Buka Pengaturan untuk mengakses Toko dan Misi. Selesaikan pertandingan Satu HP dan menangkan tantangan melawan komputer untuk mendapatkan koin. Pilih latar Festival Lampion, Istana Aurora atau Menara Gerhana dan padukan dengan dadu Kitsune, Kraken atau Phoenix Gerhana. Kamu juga bisa memilih menonton iklan berhadiah.
+Dapatkan 5 koin otomatis saat membuka game setiap hari. Buka Pengaturan untuk mengklaim 1 Room Card gratis setiap hari serta mengakses Toko dan Misi. Selesaikan pertandingan Satu HP dan menangkan tantangan melawan komputer untuk mendapatkan koin. Pilih latar Festival Lampion, Istana Aurora atau Menara Gerhana dan padukan dengan dadu Kitsune, Kraken atau Phoenix Gerhana. Kamu juga bisa memilih menonton iklan berhadiah.
 
 Hadir pada 14 hari berbeda untuk mendapatkan hadiah eksklusif dari developer berupa satu Room Card. Hari yang terlewat tidak menghapus progres.
 
 MAIN ONLINE (PENGUJIAN)
-Ajak teman tepercaya bermain dalam room bersandi dengan kode 8 digit. Untuk membuat atau bergabung ke room, setiap pemain perlu 1 Room Card.
+Ajak teman tepercaya bermain dalam room bersandi dengan kode 8 digit. Tuan rumah menggunakan 1 Room Card untuk membuat room. Teman bisa bergabung gratis dari jaringan internet berbeda.
 
 Atur musik dan efek suara sesuai selera.

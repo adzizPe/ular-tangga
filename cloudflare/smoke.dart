@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:math';
 import 'package:ular_tangga/multiplayer/api.dart';
 import 'package:ular_tangga/multiplayer/room.dart';
@@ -24,6 +25,11 @@ Future<void> main() async {
       }),
     );
     final path = 'rooms/${state.code}';
+    final socket = await api.live(state.code, a);
+    final frames = socket.map((v) => Room(jsonDecode(v as String)));
+    final joined = frames
+        .firstWhere((r) => r.members.length == 2)
+        .timeout(const Duration(seconds: 10));
     state = Room(
       await api.request('$path/join', b, {
         'token': b,
@@ -31,6 +37,8 @@ Future<void> main() async {
         'capacity': 2,
       }),
     );
+    if ((await joined).seat != 0) throw StateError('Push bukan milik host');
+    await socket.close();
     Future<void> action(String who, String op) async {
       final result = await api.request('$path/actions', who, {
         'action': op,

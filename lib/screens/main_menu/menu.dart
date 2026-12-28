@@ -57,12 +57,20 @@ class _MenuState extends State<Menu> {
     super.dispose();
   }
 
-  Future<void> _calendar() =>
-      _open(() => dialog(context, AttendancePanel(attendance)));
+  Future<void> _calendar() => _open(
+    () => dialog(
+      context,
+      AttendancePanel(attendance, coins: s.wallet['coinDay']),
+    ),
+  );
 
   Future<void> _visit({bool tapped = false}) async {
     if (!mounted || busy || recording || !ads.foreground) return;
     final today = DateTime.now();
+    recording = true;
+    await s.wallet.dailyCoins(today);
+    recording = false;
+    if (!mounted || busy || !ads.foreground) return;
     var show = tapped;
     if (attendance.canRecord(today)) {
       recording = true;
@@ -223,6 +231,188 @@ class _MenuState extends State<Menu> {
     );
   }
 
+  Future<void> _status() => _open(
+    () => dialog(
+      context,
+      ListenableBuilder(
+        listenable: Listenable.merge([ads, ads.diagnostics]),
+        builder: (ctx, _) => Panel('Status iklan', [
+          Center(
+            child: Text(
+              ads.production
+                  ? 'AdMob • Unit produksi'
+                  : ads.config.banner.isEmpty
+                  ? 'Unit belum diatur'
+                  : 'Unit uji / konfigurasi lain',
+              style: strong.copyWith(color: gold),
+            ),
+          ),
+          gap,
+          Text(ads.sdkStatus, textAlign: TextAlign.center),
+          for (final (key, id) in [
+            ('Banner', ads.config.banner),
+            ('Interstisial', ads.config.interstitial),
+            ('Video', ads.config.rewarded),
+          ]) ...[
+            gap,
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.black26,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: label(
+                            key,
+                            style: strong.copyWith(color: gold),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        id.split('/').last,
+                        style: strong.copyWith(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  Text(ads.status(key)),
+                  Text(
+                    'Tayangan sesi ini  •  ${ads.impressions(key)}',
+                    style: const TextStyle(fontSize: 13, color: cream),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          gap,
+          Text(
+            ads.checkMessage.isEmpty
+                ? 'Video hanya diputar dari Misi. Tayangan dihitung oleh SDK Google.'
+                : ads.checkMessage,
+            textAlign: TextAlign.center,
+          ),
+          gap,
+          GameButton(
+            'Periksa lagi',
+            ads.checking ? null : ads.recheck,
+            icon: Icons.refresh_rounded,
+          ),
+        ]),
+      ),
+    ),
+  );
+
+  Widget _tournament() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    child: Press(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: gold, width: 2),
+          gradient: const LinearGradient(
+            colors: [Color(0xff341848), Color(0xff83366c), Color(0xff40193d)],
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black45,
+              offset: Offset(0, 3),
+              blurRadius: 3,
+            ),
+          ],
+        ),
+        child: TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: cream,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(48, 48),
+          ),
+          onPressed: () => _open(
+            () => dialog(
+              context,
+              Builder(
+                builder: (ctx) => Panel('Turnamen Rimba', [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        height: 155,
+                        decoration: const BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [Color(0xffba8c31), Colors.transparent],
+                          ),
+                        ),
+                      ),
+                      for (final side in [-1, 1])
+                        Align(
+                          alignment: Alignment(.74 * side, 0),
+                          child: const Icon(
+                            Icons.auto_awesome,
+                            color: gold,
+                            size: 26,
+                          ),
+                        ),
+                      Image.asset(trophy, height: 132, cacheHeight: 360),
+                    ],
+                  ),
+                  Center(
+                    child: Text(
+                      'Akan datang',
+                      style: titleStyle.copyWith(color: gold, fontSize: 24),
+                    ),
+                  ),
+                  gap,
+                  const Text(
+                    'Siapa yang akan mengangkat piala rimba? Sambil menunggu turnamen dibuka, ajak temanmu berlatih di Main Online.',
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                  GameButton('Kembali ke menu', () => Navigator.pop(ctx)),
+                ]),
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.emoji_events_rounded, color: gold, size: 28),
+              const SizedBox(width: 8),
+              Expanded(
+                child: label(
+                  'Turnamen',
+                  style: titleStyle.copyWith(fontSize: 21),
+                ),
+              ),
+              const SizedBox(width: 8),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: gold,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    'Akan datang',
+                    textScaler: TextScaler.noScaling,
+                    style: strong.copyWith(fontSize: 12, color: pine),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _tools() {
     final on = s.music || s.effects;
     return Row(
@@ -323,6 +513,7 @@ class _MenuState extends State<Menu> {
                 ])
                   _CarvedButton(key, title, () => _open(() => _mode(mode))),
                 const SizedBox(height: 8),
+                _tournament(),
                 _tools(),
               ],
             );
@@ -330,10 +521,15 @@ class _MenuState extends State<Menu> {
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 44),
-                  child: art(
-                    'mainmenu/judul-ular-tangga',
-                    height: min(76, c.maxHeight * .09),
-                    label: 'Ular Tangga',
+                  child: GestureDetector(
+                    key: const ValueKey('ad-status'),
+                    behavior: HitTestBehavior.opaque,
+                    onLongPress: _status,
+                    child: art(
+                      'mainmenu/judul-ular-tangga',
+                      height: min(76, c.maxHeight * .09),
+                      label: 'Ular Tangga',
+                    ),
                   ),
                 ),
                 Expanded(
@@ -365,7 +561,7 @@ class _MenuState extends State<Menu> {
                                 350.0,
                                 max(
                                   224.0,
-                                  (box.maxHeight - (show ? 160 : 100)) *
+                                  (box.maxHeight - (show ? 216 : 156)) *
                                       (wide ? 1.4 : .82),
                                 ),
                               ),
@@ -391,7 +587,7 @@ class _MenuState extends State<Menu> {
                               box.maxHeight,
                               max(92.0, min(76.0, c.maxHeight * .09) + 14) +
                                   w * 184 / 820 * 3 +
-                                  92 +
+                                  152 +
                                   (show ? 64 : 0),
                             );
                             return Center(

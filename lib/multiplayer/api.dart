@@ -36,6 +36,19 @@ class HttpsApi implements Api {
     }
   }
   final String origin;
+  Future<WebSocket> live(String code, String token) async {
+    final uri = Uri.parse(
+      origin,
+    ).replace(scheme: 'wss', path: '/api/games/snakes/rooms/$code/live');
+    final socket = await WebSocket.connect(
+      uri.toString(),
+      headers: {HttpHeaders.authorizationHeader: 'Bearer $token'},
+      customClient: _client,
+    );
+    socket.pingInterval = const Duration(seconds: 12);
+    return socket;
+  }
+
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
   @override
   void close() => _client.close(force: true);
