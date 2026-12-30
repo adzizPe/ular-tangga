@@ -1,3 +1,3 @@
 <id-ID>
-Coba obrolan suara di Room Teman. Aktifkan izin suara dengan kunci layar HP, lalu pilih Gabung dan izinkan mikrofon. Pastikan teman saling mendengar dan suara game mengecil. Coba juga Spin Harian, Misi dan Koleksi. Laporkan kendala ke azuriumstudio@gmail.com.
+Coba Spin gratis, selesaikan satu misi dan klaim Room Card di Pengaturan. Pastikan titik merah berubah sesuai progres. Izinkan notifikasi dan periksa apakah pengingat sore sesuai dengan hadiah yang masih tersedia. Pengingat bisa dimatikan di Pengaturan. Laporkan kendala ke azuriumstudio@gmail.com.
 </id-ID>

@@ -32,12 +32,36 @@ class _MenuState extends State<Menu> {
   late final attendance = Attendance(s.db);
   late final AppLifecycleListener lifecycle;
   bool recording = false;
+  Timer? _midnight;
+
+  void _syncRewards() => unawaited(s.reminders.syncRewards(s.wallet));
+
+  void _nextDay() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), () {
+      if (!mounted || !ads.foreground) return;
+      _nextDay();
+      setState(() {});
+      _visit();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     ads.menu = true;
-    lifecycle = AppLifecycleListener(onResume: _visit);
+    s.wallet.addListener(_syncRewards);
+    _nextDay();
+    lifecycle = AppLifecycleListener(
+      onResume: () {
+        _nextDay();
+        unawaited(s.reminders.refresh());
+        _visit();
+      },
+      onPause: () => _midnight?.cancel(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _visit();
@@ -58,6 +82,8 @@ class _MenuState extends State<Menu> {
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    s.wallet.removeListener(_syncRewards);
     lifecycle.dispose();
     super.dispose();
   }
@@ -108,6 +134,9 @@ class _MenuState extends State<Menu> {
     if (show) {
       await _calendar();
     } else {
+      _syncRewards();
+      await s.reminders.start();
+      if (!mounted || busy || !ads.foreground) return;
       ads.consent();
     }
   }
@@ -543,7 +572,9 @@ class _MenuState extends State<Menu> {
                                 688,
                                 443,
                                 () => _panel(DailySpin(ads)),
-                                ping: w.freeSpin,
+                                badge: w.freeSpin && !w.invalid
+                                    ? 'Putaran gratis tersedia'
+                                    : null,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -552,7 +583,13 @@ class _MenuState extends State<Menu> {
                                 'Misi',
                                 688,
                                 636,
-                                () => _panel(DailyTasks(ads)),
+                                () => _open(() async {
+                                  await dialog(context, DailyTasks(ads));
+                                  if (w.newMissions) await w.readMissions();
+                                }),
+                                badge: w.newMissions
+                                    ? 'Ada misi yang baru selesai'
+                                    : null,
                               ),
                             ),
                           ],
@@ -648,7 +685,18 @@ class _MenuState extends State<Menu> {
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: medallion(text, x, 1584, action),
+                            child: medallion(
+                              text,
+                              x,
+                              1584,
+                              action,
+                              badge:
+                                  text == 'Pengaturan' &&
+                                      !w.claimedGift &&
+                                      !w.invalid
+                                  ? 'Room Card gratis tersedia'
+                                  : null,
+                            ),
                           ),
                         ),
                     ],

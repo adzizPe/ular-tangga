@@ -294,11 +294,112 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'Titik merah di atas ikon tetap bisa disentuh dan kembali untuk misi baru',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      final w = ads.sound.settings.wallet;
+      final won = MatchState([94, 0]).roll(6);
+      await w.record(won, self: 0, online: false, friend: true);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      Finder dot(String name) => find.byKey(ValueKey('badge-$name'));
+      Future<bool?> redAt(Offset point) => t.runAsync(() async {
+        final box = t.renderObject<RenderRepaintBoundary>(find.byKey(shot));
+        final image = await box.toImage();
+        try {
+          final pixels = await image.toByteData();
+          final index = (point.dy.floor() * image.width + point.dx.floor()) * 4;
+          return pixels!.getUint8(index) > 190 &&
+              pixels.getUint8(index + 1) < 95 &&
+              pixels.getUint8(index + 2) < 100;
+        } finally {
+          image.dispose();
+        }
+      });
+      await screenshot(t, 'badge-hadiah');
+      for (final size in [const Size(320, 568), const Size(390, 844)]) {
+        t.view.physicalSize = size;
+        await t.pumpAndSettle();
+        for (final key in ['Misi', 'Spin', 'Pengaturan']) {
+          final rect = t.getRect(dot(key));
+          final button = t.getRect(find.bySemanticsLabel(key));
+          expect(rect.shortestSide, greaterThanOrEqualTo(14));
+          expect(button.intersect(rect), rect);
+          expect(await redAt(rect.center), isTrue, reason: '$key pada $size');
+        }
+      }
+      final missionPoint = t.getCenter(dot('Misi'));
+      await t.tapAt(missionPoint);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+      expect(dot('Misi'), findsNothing);
+      expect(await redAt(missionPoint), isFalse);
+      await screenshot(t, 'misi-dibaca');
+      await w.record(won, self: 0, online: true, friend: false);
+      await t.pumpAndSettle();
+      expect(dot('Misi'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'Pengingat dimulai setelah absensi, menghormati pilihan dan menyinkronkan hadiah',
+    (t) async {
+      final (ads, tex) = await setup(t, attended: 0);
+      final w = ads.sound.settings.wallet;
+      const channel = MethodChannel('com.games.ulartangga/reminders');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var starts = 0;
+      var enabled = false;
+      final updates = <Map>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'rewards') {
+          updates.add(call.arguments as Map);
+          return null;
+        }
+        if (call.method == 'start') starts++;
+        if (call.method == 'setEnabled') enabled = call.arguments as bool;
+        return enabled;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      expect(starts, 0);
+      await t.tap(find.text('Kembali ke menu'));
+      await t.pumpAndSettle();
+      expect(starts, 1);
+      expect(updates.last['coinDay'], w.today);
+      await t.tap(find.text('Pengaturan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Pengingat harian'));
+      await t.pumpAndSettle();
+      expect(enabled, isTrue);
+      await screenshot(t, 'pengingat');
+      await t.tap(find.text('Pengingat harian'));
+      await t.pumpAndSettle();
+      expect(enabled, isFalse);
+      await t.tap(find.text('Klaim'));
+      await t.pumpAndSettle();
+      expect(updates.last['giftDay'], w.today);
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('badge-Pengaturan')), findsNothing);
+      expect(starts, 1);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('menu Rimba 9 dan layar progres', (t) async {
     final (ads, tex) = await setup(t);
     await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
     await loadImages(t);
     expect(find.bySemanticsLabel('Ekspedisi'), findsNothing);
+    expect(find.byKey(const ValueKey('badge-Spin')), findsOneWidget);
     await screenshot(t, 'rimba-menu');
     for (final (key, file) in [
       ('Profil Pemain', 'profil'),
@@ -348,6 +449,9 @@ void main() {
       }
       await t.tap(find.byTooltip('Tutup').last);
       await t.pumpAndSettle();
+      if (key == 'Spin') {
+        expect(find.byKey(const ValueKey('badge-Spin')), findsNothing);
+      }
     }
     await t.pumpWidget(const SizedBox());
   });

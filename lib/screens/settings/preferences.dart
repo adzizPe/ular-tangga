@@ -180,12 +180,13 @@ class Preferences extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = ads.sound.settings;
     return ListenableBuilder(
-      listenable: Listenable.merge([s, ads]),
+      listenable: Listenable.merge([s, ads, s.reminders]),
       builder: (ctx, _) => Panel('Pengaturan', [
         for (final (name, key, value) in [
           ('Musik latar', 'music', s.music),
           ('Efek suara', 'effects', s.effects),
           ('Izin suara Room Teman', 'roomVoice', s.roomVoice),
+          ('Pengingat harian', 'reminders', s.reminders.value),
         ])
           Semantics(
             toggled: value,
@@ -193,7 +194,9 @@ class Preferences extends StatelessWidget {
               enabled: true,
               child: TextButton(
                 onPressed: () async {
-                  if (key == 'roomVoice' && !value) {
+                  if (key == 'reminders') {
+                    await s.reminders.toggle();
+                  } else if (key == 'roomVoice' && !value) {
                     await approveRoomVoice(ctx, ads);
                   } else {
                     await s.change(key, !value);
@@ -206,7 +209,24 @@ class Preferences extends StatelessWidget {
                       Expanded(
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: label(name),
+                          child: key == 'reminders'
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(child: label(name)),
+                                    Flexible(
+                                      child: label(
+                                        'Sekitar pukul 18.00',
+                                        style: strong.copyWith(
+                                          fontSize: 13,
+                                          color: gold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : label(name),
                         ),
                       ),
                       art(

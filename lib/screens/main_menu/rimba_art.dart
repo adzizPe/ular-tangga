@@ -223,11 +223,17 @@ Widget upcoming(String title, {Widget? medal}) => Semantics(
   ),
 );
 
-Widget touch(String title, VoidCallback? action, Widget child) => action == null
+Widget touch(
+  String title,
+  VoidCallback? action,
+  Widget child, {
+  String? hint,
+}) => action == null
     ? child
     : Semantics(
         button: true,
         label: title,
+        hint: hint,
         excludeSemantics: true,
         onTap: action,
         child: Press(
@@ -278,12 +284,49 @@ Widget jewel(
   ),
 );
 
+// Sudut kanan atas peti di atlas sudah berisi sebagian titik merah.
+// Sambung tepi emas di atasnya agar ikon kosong saat tidak ada kabar.
+class _ChestRim extends CustomPainter {
+  const _ChestRim();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * .28
+      ..shader = const RadialGradient(
+        colors: [
+          Color(0xff053324),
+          Color(0xff04271c),
+          Color(0xff572300),
+          Color(0xffff9700),
+          Color(0xffffd13f),
+          Color(0xfffff6a6),
+          Color(0xfff9b521),
+        ],
+        stops: [.72, .84, .875, .90, .948, .975, 1],
+      ).createShader(Offset.zero & size);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius * .86),
+      -1.03,
+      .65,
+      false,
+      rim,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChestRim oldDelegate) => false;
+}
+
 Widget medallion(
   String title,
   int x,
   int y,
   VoidCallback? onTap, {
-  bool ping = false,
+  String? badge,
 }) => touch(
   title,
   onTap,
@@ -291,37 +334,33 @@ Widget medallion(
     builder: (_, c) {
       final d = (c.maxHeight * .80).clamp(1.0, c.maxWidth);
       final top = (c.maxHeight - d * 1.16) / 2;
+      final size = (d * .26).clamp(14.0, 21.0);
+      // Tekankan tepi kanan atas medali. Seluruh bulatan berada dalam area
+      // sentuh, di atas ilustrasi maupun pita judul, termasuk pada HP kecil.
+      final inset = (d * .14 - size / 2).clamp(0.0, d * .14);
       return Stack(
+        clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
         children: [
           Positioned(
             top: top,
             child: SizedBox.square(
               dimension: d,
-              child: sprite(
-                'menu',
-                x.toDouble(),
-                y.toDouble(),
-                135,
-                135,
-                oval: true,
-              ),
-            ),
-          ),
-          if (ping)
-            Positioned(
-              top: top,
-              right: (c.maxWidth - d) / 2,
-              child: Container(
-                width: 13,
-                height: 13,
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: gold, width: 1.5),
+              child: CustomPaint(
+                foregroundPainter: x == 688 && y == 636
+                    ? const _ChestRim()
+                    : null,
+                child: sprite(
+                  'menu',
+                  x.toDouble(),
+                  y.toDouble(),
+                  135,
+                  135,
+                  oval: true,
                 ),
               ),
             ),
+          ),
           Positioned(
             top: top + d * .81,
             child: SizedBox(
@@ -341,10 +380,48 @@ Widget medallion(
               ),
             ),
           ),
+          if (badge != null)
+            Positioned(
+              top: top + inset,
+              right: (c.maxWidth - d) / 2 + inset,
+              child: IgnorePointer(
+                child: Container(
+                  key: ValueKey('badge-$title'),
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xffffefab),
+                      width: 1.7,
+                    ),
+                    gradient: const RadialGradient(
+                      center: Alignment(-.38, -.48),
+                      radius: .86,
+                      colors: [
+                        Color(0xffff9483),
+                        Color(0xffff252b),
+                        Color(0xffd10823),
+                      ],
+                      stops: [0, .4, 1],
+                    ),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0xff491a0c), spreadRadius: 1.2),
+                      BoxShadow(
+                        color: Colors.black54,
+                        blurRadius: 3,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       );
     },
   ),
+  hint: badge,
 );
 
 class Glints extends StatefulWidget {

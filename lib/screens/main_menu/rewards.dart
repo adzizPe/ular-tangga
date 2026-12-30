@@ -311,6 +311,14 @@ class DailyTasks extends StatelessWidget {
           '${w.completed} / ${missions.length} misi • Hadiah otomatis',
           style: strong,
         ),
+        if (w.newBonusCoins > 0) ...[
+          gap,
+          Text(
+            'Bonus misi berulang +${w.newBonusCoins} koin',
+            style: strong.copyWith(color: gold),
+            textAlign: TextAlign.center,
+          ),
+        ],
         gap,
         for (final (i, m) in missions.indexed)
           Padding(

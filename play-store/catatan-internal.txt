@@ -1,3 +1,3 @@
 <id-ID>
-Uji mikrofon di Room Teman dengan dua HP. Periksa izin pertama, volume musik dan efek selama obrolan, tombol bisu, serta keluar dan masuk kembali. Pastikan koneksi tetap berjalan di Wi-Fi dan data seluler. Ekspedisi telah dihapus. Laporkan kendala ke azuriumstudio@gmail.com.
+Perbarui game, buka menu dan izinkan notifikasi. Pastikan titik merah terlihat utuh pada Spin, Misi dan Pengaturan, lalu hilang setelah digunakan atau dibaca. Uji pengingat sekitar pukul 18.00 waktu HP saat game ditutup, setelah HP dimulai ulang dan saat pengingat dimatikan. Laporkan kendala ke azuriumstudio@gmail.com.
 </id-ID>

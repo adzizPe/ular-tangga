@@ -120,6 +120,21 @@ class Wallet extends ChangeNotifier {
     for (int i = 0; i < missions.length; i++)
       if (progress(i) >= missions[i].$2) i,
   ].length;
+
+  // Progres misi berulang kembali ke nol saat hadiah masuk. Simpan jumlah
+  // bonusnya terpisah agar penanda tetap terlihat sampai pemain membuka Misi.
+  int get newBonusCoins => this['bonusDay'] == today ? this['bonusCoins'] : 0;
+  bool get newMissions =>
+      !invalid &&
+      (newBonusCoins > 0 ||
+          completed > (this['seenDay'] == today ? this['seenTasks'] : 0));
+  Future<bool> readMissions() => _edit((n) {
+    if (!newMissions) return false;
+    n['seenDay'] = today;
+    n['seenTasks'] = completed;
+    n['bonusCoins'] = 0;
+    return true;
+  });
   // Pertahankan penanda klaim versi sebelumnya agar bonus tidak masuk dua kali.
   bool _dailyBonus(Map<String, int> n, int day) {
     if (n['missionDay'] != day || (n['chest'] ?? 0) >= day) return false;
@@ -266,7 +281,12 @@ class Wallet extends ChangeNotifier {
   Future<bool> finish({required bool cpu}) => _edit((n) {
     final key = cpu ? 'wins' : 'local', goal = cpu ? 5 : 2;
     n[key] = (this[key] + 1) % goal;
-    if (n[key] == 0) n['coins'] = coins + (cpu ? 5 : 3);
+    if (n[key] == 0) {
+      final amount = cpu ? 5 : 3;
+      n['bonusDay'] = today;
+      n['bonusCoins'] = newBonusCoins + amount;
+      n['coins'] = coins + amount;
+    }
     return true;
   });
   Future<bool> watch(int expected) => _edit((n) {

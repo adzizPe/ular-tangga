@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'wallet.dart';
+import '../reminders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../game/models/match_state.dart';
@@ -12,6 +13,7 @@ class Settings extends ChangeNotifier {
   }
   final SharedPreferences db;
   late final wallet = Wallet(db);
+  final reminders = DailyReminders();
   bool get music => db.getBool('music') ?? true;
   bool get effects => db.getBool('effects') ?? true;
   bool get light => db.getBool('light') ?? false;

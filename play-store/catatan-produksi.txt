@@ -1,3 +1,3 @@
 <id-ID>
-Obrolan suara di Room Teman kini tanpa formulir usia. Musik dan efek game mengecil saat kamu mengobrol. Orang tua bisa mengatur izin suara di Pengaturan. Menu utama lebih ringkas dan Ekspedisi telah dihapus.
+Titik merah di menu kini menandai Spin gratis, misi yang baru selesai, dan Room Card harian yang bisa kamu klaim. Aktifkan Pengingat harian di Pengaturan untuk mendapat ajakan bermain dan kabar hadiah sekitar pukul 18.00 waktu setempat.
 </id-ID>

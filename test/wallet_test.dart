@@ -3,6 +3,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ular_tangga/services/storage/wallet.dart';
 
 void main() {
+  test(
+    'Tanda misi berulang tersimpan sampai dibaca tanpa menambah saldo lagi',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await SharedPreferences.getInstance();
+      final w = Wallet(db);
+      await w.finish(cpu: false);
+      expect(w.newMissions, isFalse);
+      await w.finish(cpu: false);
+      expect(Wallet(db).newMissions, isTrue);
+      for (var i = 0; i < 5; i++) {
+        await w.finish(cpu: true);
+      }
+      expect(w.newBonusCoins, 8);
+      expect(await w.readMissions(), isTrue);
+      expect(await w.readMissions(), isFalse);
+      expect(Wallet(db).newMissions, isFalse);
+      expect(w.coins, 8);
+    },
+  );
+  test('Bonus misi kemarin tidak menyalakan tanda hari ini', () async {
+    SharedPreferences.setMockInitialValues({
+      'wallet.v1':
+          '{"bonusDay":20200101,"bonusCoins":5,"missionDay":20200101,"task4":1}',
+    });
+    expect(Wallet(await SharedPreferences.getInstance()).newMissions, isFalse);
+  });
   test('Tagihan hanya sekali saat dapat duplikat start dan restore', () async {
     SharedPreferences.setMockInitialValues({});
     final db = await SharedPreferences.getInstance();

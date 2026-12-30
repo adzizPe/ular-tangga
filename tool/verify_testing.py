@@ -41,6 +41,14 @@ permissions = {node.get(ns+"name") for node in manifest.findall("uses-permission
 check(("android.permission.RECORD_AUDIO" in permissions) == options.online, "Izin mikrofon tidak sesuai profil")
 check("com.google.android.gms.permission.AD_ID" not in permissions, "Izin AD_ID")
 check("android.permission.INTERNET" in permissions, "Izin internet")
+check({"android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"} <= permissions, "Izin pengingat harian")
+check(not {"android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"} & permissions, "Alarm presisi tidak diperlukan")
+receiver = next((r for r in manifest.findall("application/receiver")
+                 if r.get(ns+"name") == "com.games.ulartangga.DailyReminder"), None)
+check(receiver is not None and receiver.get(ns+"exported") == "false", "Receiver pengingat internal")
+actions = {a.get(ns+"name") for a in receiver.findall("intent-filter/action")}
+check(all("android.intent.action."+name in actions for name in
+          ["BOOT_COMPLETED", "TIME_SET", "TIMEZONE_CHANGED", "MY_PACKAGE_REPLACED"]), "Pemulihan jadwal pengingat")
 check(manifest.find("application").get(ns+"usesCleartextTraffic") == "false", "HTTP tidak aman")
 check(manifest.find("application").get(ns+"debuggable") != "true", "Debug aktif")
 check("jar verified." in invoke("jarsigner","-J-Duser.language=en","-verify",str(bundle)), "Tanda tangan")
@@ -83,6 +91,7 @@ Sertifikat upload {fingerprint}
 Validasi bundletool dan tanda tangan JAR lulus.
 ID aplikasi studio untuk UMP serta unit banner, reward dan interstisial {profile} terverifikasi.
 Izin RECORD_AUDIO {"aktif" if options.online else "tidak ada"}. Izin AD_ID tidak ada.
+Pengingat lokal dengan izin notifikasi dan pemulihan jadwal setelah reboot, tanpa izin alarm presisi.
 ID unit di DEX {", ".join(sorted(v.decode() for v in actual))}
 Segmen LOAD dari {len(libs)} pustaka ELF 64-bit memiliki alignment minimal 16 KB.
 """

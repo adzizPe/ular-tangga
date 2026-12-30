@@ -3,11 +3,57 @@ package com.games.ulartangga
 import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
+    private var reminderRequest: io.flutter.plugin.common.MethodChannel.Result? = null
+
+    private fun reminders(call: io.flutter.plugin.common.MethodCall, result: io.flutter.plugin.common.MethodChannel.Result) {
+        val prefs = DailyReminder.preferences(this)
+        when (call.method) {
+            "rewards" -> {
+                prefs.edit()
+                    .putInt("coinDay", call.argument<Int>("coinDay") ?: 0)
+                    .putInt("spin", call.argument<Int>("spin") ?: 0)
+                    .putInt("giftDay", call.argument<Int>("giftDay") ?: 0)
+                    .putBoolean("complete", call.argument<Boolean>("complete") == true)
+                    .apply()
+                return result.success(null)
+            }
+            "status" -> return result.success(prefs.getBoolean("enabled", false) && DailyReminder.allowed(this))
+            "start" -> if (!prefs.contains("enabled")) prefs.edit().putBoolean("enabled", true).apply()
+            "setEnabled" -> prefs.edit().putBoolean("enabled", call.arguments == true).apply()
+            else -> return result.notImplemented()
+        }
+        val manual = call.method == "setEnabled"
+        if (prefs.getBoolean("enabled", false) && !DailyReminder.allowed(this)) {
+            val asked = prefs.getBoolean("asked", false)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                (!asked || (manual && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)))) {
+                if (reminderRequest != null) return result.success(false)
+                reminderRequest = result
+                prefs.edit().putBoolean("asked", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8020)
+                return
+            }
+            if (manual) {
+                val settings = if (Build.VERSION.SDK_INT >= 26) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                if (settings.resolveActivity(packageManager) != null) startActivity(settings)
+            }
+        }
+        result.success(DailyReminder.update(this))
+    }
+
     private var micRequest: io.flutter.plugin.common.MethodChannel.Result? = null
     private var approval: io.flutter.plugin.common.MethodChannel.Result? = null
 
@@ -39,6 +85,11 @@ class MainActivity : FlutterActivity() {
     private val mic = android.Manifest.permission.RECORD_AUDIO
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8020) {
+            val pending = reminderRequest
+            reminderRequest = null
+            pending?.success(DailyReminder.update(this))
+        }
         if (requestCode == 8018) {
             micRequest?.success(checkSelfPermission(mic) == android.content.pm.PackageManager.PERMISSION_GRANTED)
             micRequest = null
@@ -48,6 +99,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: io.flutter.embedding.engine.FlutterEngine) {
         super.configureFlutterEngine(engine)
+        io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/reminders")
+            .setMethodCallHandler(::reminders)
         @Suppress("DEPRECATION")
         val screen = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
         val mode = screen?.mode
@@ -99,6 +152,10 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
     }
-    override fun onPause() { sound.sync(false,false); super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        DailyReminder.opened(this)
+    }
+    override fun onPause() { DailyReminder.playing = false; sound.sync(false,false); super.onPause() }
     override fun onDestroy() { sound.release(); super.onDestroy() }
 }

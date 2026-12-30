@@ -43,7 +43,9 @@ if latest:
     out.parent.mkdir(exist_ok=True)
     groups = [
      ("Hadiah dan menu utama", [
-      ("rimba-menu", "Menu utama", "Rank dan Turnamen bertanda Menyusul."),
+      ("badge-hadiah", "Tanda hadiah", "Spin gratis, misi baru selesai, dan Room Card yang bisa diklaim di Pengaturan."),
+      ("misi-dibaca", "Setelah membaca Misi", "Titik Misi hilang sampai ada misi lain yang selesai."),
+      ("pengingat", "Pengingat harian", "Aktifkan atau matikan ajakan bermain sekitar pukul 18.00 waktu setempat."),
       ("rimba-spin", "Spin harian", "Putar roda untuk mendapatkan hadiah."),
       ("rimba-hasil", "Selamat!", "Hasil putaran muncul di tengah layar."),
       ("rimba-harian", "Misi harian", "Bonus satu Room Card masuk otomatis setelah kelima misi selesai."),
