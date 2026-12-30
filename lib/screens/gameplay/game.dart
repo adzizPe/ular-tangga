@@ -10,6 +10,7 @@ import '../../game/models/match_state.dart';
 import '../../game/rules/board_map.dart';
 import '../../multiplayer/session.dart';
 import '../../multiplayer/social.dart';
+import '../../multiplayer/arena.dart';
 import '../../services/storage/settings.dart';
 import '../../widgets/player_card.dart';
 import '../../widgets/rimba.dart';
@@ -89,10 +90,27 @@ class _GameState extends State<Game>
     return (top: players.where((i) => i != self).toList(), bottom: [self]);
   }
 
-  String name(int i) => switch (widget.mode) {
+  int character(int i) {
+    if (online != null || teams) return i;
+    final chosen = settings.wallet['animal'];
+    return i == 0
+        ? chosen
+        : i == chosen
+        ? 0
+        : i;
+  }
+
+  bool get teams =>
+      game.variant == Variant.team || online?.room?.kind == 'team';
+  bool wins(int i) => teams ? i % 2 == self % 2 : i == self;
+  String name(int i) =>
+      (teams ? 'Tim ${i.isEven ? 'A' : 'B'} • ' : '') + _nickname(i);
+  String _nickname(int i) => switch (widget.mode) {
     Mode.cpu =>
       i == 0
-          ? 'Kamu'
+          ? (settings.wallet.nickname == 'Pemain'
+                ? 'Kamu'
+                : settings.wallet.nickname)
           : game.positions.length == 2
           ? 'Komputer'
           : 'Komputer $i',
@@ -117,7 +135,35 @@ class _GameState extends State<Game>
     online?.onRoll = _receive;
     social?.react = _react;
     social?.addListener(_socialChanged);
+    if (online != null && game.winner != null) _record(game);
     _schedule();
+  }
+
+  int? _recorded;
+  void _record(MatchState state) {
+    if (_recorded == state.rolls) return;
+    _recorded = state.rolls;
+    if (online?.room?.public == true && state.winner != null) {
+      final wallet = settings.wallet;
+      unawaited(
+        ArenaApi.standings(
+          wallet.nickname,
+        ).then(wallet.syncArena).catchError((Object _) => false),
+      );
+    }
+    final room = online?.room;
+    unawaited(
+      settings.wallet.record(
+        state,
+        self: self,
+        online: room != null,
+        friend: widget.mode == Mode.local || room?.public == false,
+        team: teams,
+        receipt:
+            room?.matchId ??
+            (room == null ? null : '${room.code}.${room.revision}'),
+      ),
+    );
   }
 
   @override
@@ -132,6 +178,7 @@ class _GameState extends State<Game>
         faces.fillRange(0, 4, 1);
       }
       game = widget.initial;
+      if (changed && game.rolls > 0) _record(game);
       if (changed) {
         serverReserve = 60 - turnSeconds;
         remaining = turnSeconds;
@@ -204,17 +251,98 @@ class _GameState extends State<Game>
     });
   }
 
-  void _roll(int seat, {bool automatic = false}) {
+  Future<void> _roll(int seat, {bool automatic = false}) async {
     if (!ready || seat != game.turn || (bot && !automatic)) return;
     if (online != null) {
       if (online!.can('roll')) online!.act('roll');
       return;
     }
     if (!automatic) ads.policy.action();
-    final next = game.roll(widget.die());
+    var die = widget.die();
+    int? power;
+    final animal = character(seat);
+    if (game.variant == Variant.twin || game.available) {
+      final twin = game.variant == Variant.twin;
+      final extra = twin ? widget.die() : 0;
+      if (automatic) {
+        if (twin) {
+          if (game.roll(extra).positions[seat] >
+              game.roll(die).positions[seat]) {
+            die = extra;
+          }
+        } else if (bot && game.positions[seat] >= 15) {
+          power = animal;
+        }
+      } else {
+        tick?.cancel();
+        setState(() => dialogOpen = true);
+        BuildContext? prompt;
+        final timeout = Timer(Duration(seconds: max(1, remaining)), () {
+          final ctx = prompt;
+          if (ctx != null &&
+              ctx.mounted &&
+              ModalRoute.of(ctx)?.isCurrent == true) {
+            Navigator.pop(ctx);
+          }
+        });
+        final chosen = await dialog<int>(
+          context,
+          Builder(
+            builder: (ctx) {
+              prompt = ctx;
+              return Panel(twin ? 'Dadu Kembar' : 'Power Up', [
+                if (twin)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      for (final face in [die, extra])
+                        toolButton(
+                          'Pilih $face',
+                          art('dice/dadu-$face', width: 70),
+                          () => Navigator.pop(ctx, face),
+                        ),
+                    ],
+                  )
+                else ...[
+                  avatar(animal, 68),
+                  gap,
+                  Text(
+                    [
+                      'Lewati giliran pemain berikutnya.',
+                      'Hasil awal $die. Ambil hasil kedua sebagai gantinya.',
+                      'Abaikan ular pada lemparan ini.',
+                      'Tukar petak dengan lawan terdepan sebelum melangkah.',
+                    ][animal],
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                  GameButton(abilities[animal], () => Navigator.pop(ctx, 1)),
+                  gap,
+                  GameButton(
+                    'Simpan kemampuan',
+                    () => Navigator.pop(ctx, 0),
+                    skin: 'tombol-sekunder',
+                  ),
+                ],
+              ]);
+            },
+          ),
+        );
+        timeout.cancel();
+        if (!mounted) return;
+        dialogOpen = false;
+        if (twin) {
+          die = chosen ?? die;
+        } else if (chosen == 1) {
+          power = animal;
+        }
+      }
+      if (power == 1) die = widget.die();
+    }
+    final next = game.roll(die, ability: power);
     _save(next);
     if (next.winner != null &&
-        (widget.mode == Mode.local || next.winner == 0)) {
+        (widget.mode == Mode.local || wins(next.winner!))) {
       unawaited(
         settings.wallet.finish(cpu: widget.mode == Mode.cpu).then((ok) {
           if (mounted && !ok) notice(context, 'Progres misi belum tersimpan.');
@@ -231,6 +359,7 @@ class _GameState extends State<Game>
   }
 
   void _begin(MatchState next) {
+    _record(next);
     tick?.cancel();
     remaining = turnSeconds;
     final move = next.last!;
@@ -332,7 +461,12 @@ class _GameState extends State<Game>
   void _reset() {
     _cancel();
     setState(() {
-      game = MatchState.start(game.positions.length);
+      _recorded = null;
+      game = MatchState.start(
+        game.positions.length,
+        variant: game.variant,
+        chapter: game.chapter,
+      );
       remaining = turnSeconds;
       faces.fillRange(0, 4, 1);
       leaving = false;
@@ -365,6 +499,12 @@ class _GameState extends State<Game>
   void _result(bool again) {
     if (leaving) return;
     if (online != null) {
+      if (online!.room!.public) {
+        final session = online!;
+        _home();
+        unawaited(session.forget());
+        return;
+      }
       if (again) {
         online!.act('rematch');
       } else {
@@ -459,7 +599,7 @@ class _GameState extends State<Game>
     final leave = await dialog<bool>(
       context,
       Builder(
-        builder: (ctx) => Panel('Ruang ${r.code}', [
+        builder: (ctx) => Panel(r.public ? 'Arena Rimba' : 'Ruang ${r.code}', [
           for (final p in r.members)
             Text('${p.name} • ${p.connected ? 'Online' : 'Terputus'}'),
           gap,
@@ -502,6 +642,8 @@ class _GameState extends State<Game>
         builder: (_, value, child) => CompositedTransformTarget(
           link: anchors[i],
           child: PlayerCard(
+            character: character(i),
+            tinted: i == self && settings.wallet['c'] == 1,
             seat: i,
             name: name(i) + (online != null && i == self ? ' (Kamu)' : ''),
             position: busy && i == active ? square : game.positions[i],
@@ -534,13 +676,15 @@ class _GameState extends State<Game>
       child: AspectRatio(
         aspectRatio: 1,
         child: Semantics(
-          label: 'Papan Ular Tangga, 100 petak',
+          label: 'Papan Ular Tangga, ${game.limit} petak',
           child: Stack(
             key: board,
             fit: StackFit.expand,
             children: [
               RepaintBoundary(
-                child: CustomPaint(painter: BoardPainter(widget.textures)),
+                child: CustomPaint(
+                  painter: BoardPainter(widget.textures, game),
+                ),
               ),
               RepaintBoundary(
                 child: CustomPaint(
@@ -550,6 +694,8 @@ class _GameState extends State<Game>
                     list,
                     line,
                     controller,
+                    settings.wallet['t'] == 1 ? self : -1,
+                    List.generate(4, character),
                   ),
                 ),
               ),
@@ -565,7 +711,7 @@ class _GameState extends State<Game>
                                 ? square
                                 : game.positions[i]) ==
                             0)
-                          avatar(i, 24),
+                          avatar(character(i), 24),
                     ],
                   ),
                 ),
@@ -604,7 +750,11 @@ class _GameState extends State<Game>
         child: label(
           online != null && !online!.connected
               ? 'Menyambungkan kembali…'
-              : 'Giliran ${name(active)}',
+              : '${game.chapter > 0
+                    ? '${chapters[game.chapter - 1]} • '
+                    : game.variant != Variant.classic && !teams
+                    ? '${game.variant.label} • '
+                    : ''}Giliran ${name(active)}',
           style: strong.copyWith(fontSize: 17),
         ),
       ),
@@ -636,7 +786,9 @@ class _GameState extends State<Game>
 
   Widget _voiceControls() {
     final s = social;
-    if (s == null) return const SizedBox.shrink();
+    if (s == null || online?.room?.public == true) {
+      return const SizedBox.shrink();
+    }
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
@@ -749,6 +901,28 @@ class _GameState extends State<Game>
           key: stage,
           fit: StackFit.expand,
           children: [
+            if (game.chapter > 0)
+              Positioned.fill(
+                child: ColorFiltered(
+                  colorFilter: ColorFilter.mode(
+                    const [
+                      Colors.transparent,
+                      Color(0x2213933a),
+                      Color(0x6682501a),
+                      Color(0x99ac2c0c),
+                      Color(0x6659d6fc),
+                      Color(0x8800288c),
+                      Color(0x88fe8829),
+                      Color(0x88550388),
+                    ][game.chapter],
+                    BlendMode.srcATop,
+                  ),
+                  child: art(
+                    scenes[const [0, 0, 1, 3, 2, 2, 1, 3][game.chapter]],
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
             LayoutBuilder(
               builder: (_, box) {
                 final wide =
@@ -833,10 +1007,24 @@ class _GameState extends State<Game>
                             ? 2
                             : (i == active && game.bonus ? -14 : -2),
                       ),
-                      child: art(
-                        'emoji/emote-${bubbles[i]}',
-                        height: 40,
-                        label: '${name(i)}, ${bubbles[i]}',
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: i == self && settings.wallet['e'] == 1
+                              ? const [
+                                  BoxShadow(
+                                    color: gold,
+                                    blurRadius: 12,
+                                    spreadRadius: 3,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: art(
+                          'emoji/emote-${bubbles[i]}',
+                          height: 40,
+                          label: '${name(i)}, ${bubbles[i]}',
+                        ),
                       ),
                     ),
                   ),
@@ -852,7 +1040,10 @@ class _GameState extends State<Game>
                       () => _bounds(origins[t.move.player]).center,
                       () => _bounds(board),
                       const Offset(.5, .5),
-                      skin: Costume.of(context)?.dice ?? 0,
+                      skin: widget.textures.readyFor(settings.wallet.dice)
+                          ? settings.wallet.dice
+                          : 0,
+                      aura: settings.wallet['g'] == 1,
                     ),
                   ),
                 ),
@@ -860,12 +1051,16 @@ class _GameState extends State<Game>
             if (winner != null && !busy)
               Victory(
                 name(winner),
-                winner,
+                character(winner),
                 light,
                 leaving || online != null && !online!.can('rematch')
                     ? null
                     : () => _result(true),
                 leaving ? null : () => _result(false),
+                stars: wins(winner) && settings.wallet['v'] == 1,
+                public: online?.room?.public == true,
+                detail:
+                    'Petak ${game.limit} • +${wins(winner) ? 60 : 20} EXP${game.chapter != 0 && wins(winner) ? ' • ${game.stars} bintang' : ''}${online?.room?.kind == 'cup' && wins(winner) ? '\nBuka Turnamen untuk ronde berikutnya.' : ''}',
                 guest: online != null && !online!.room!.owner,
               ),
             if (msg.isNotEmpty)

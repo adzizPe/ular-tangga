@@ -38,17 +38,12 @@ Widget avatar(int seat, double size) => SizedBox.square(
 
 Future<void> warmArt(BuildContext context) async {
   await Future.wait([
+    precacheImage(const AssetImage('assets/images/rimba/menu.png'), context),
     for (final name in [
       'backgrounds/latar-permainan',
       'mainmenu/judul-ular-tangga',
       'mainmenu/ilustrasi-menu',
-      'buttons/tombol-komputer-gaya-ukir',
-      'buttons/tombol-satu-hp-gaya-ukir',
-      'buttons/tombol-online-gaya-ukir',
-      for (final name in ['bantuan', 'pengaturan', 'suara-aktif', 'suara-mati'])
-        'icons/tombol-$name',
-      for (final mode in ['komputer', 'satu-hp', 'online'])
-        'buttons/tombol-$mode-gaya-ukir-tekan',
+      'icons/tombol-pengaturan',
     ])
       precacheImage(AssetImage(imagePath(name)), context),
   ]);

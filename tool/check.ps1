@@ -14,8 +14,8 @@ Write-Output "$($actual.Count) berkas sesuai SHA-256."
 $gradle = Get-Content -LiteralPath "$root\android\app\build.gradle.kts" -Raw
 $yaml = Get-Content -LiteralPath "$root\pubspec.yaml" -Raw
 $activity = Get-Content -LiteralPath "$root\android\app\src\main\kotlin\com\games\ulartangga\MainActivity.kt" -Raw
-if (!$gradle.Contains('applicationId = "com.games.ulartangga"') -or !$gradle.Contains('namespace = "com.games.ulartangga"') -or !$activity.StartsWith('package com.games.ulartangga') -or !$yaml.Contains('version: 8.0.8+8')) {throw 'Identitas paket berubah.'}
-Write-Output 'Ular Tangga com.games.ulartangga 8.0.8+8'
+if (!$gradle.Contains('applicationId = "com.games.ulartangga"') -or !$gradle.Contains('namespace = "com.games.ulartangga"') -or !$activity.StartsWith('package com.games.ulartangga') -or !$yaml.Contains('version: 9.0.0+9')) {throw 'Identitas paket berubah.'}
+Write-Output 'Ular Tangga com.games.ulartangga 9.0.0+9'
 Get-PSDrive C,D
 if ($Release) {
     if (!(Test-Path "$root\android\release.properties") -or !(Test-Path "$root\android\key.properties")) {

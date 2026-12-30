@@ -135,7 +135,8 @@ class _ShopState extends State<Shop> {
 
   Widget item(String id) {
     final card = id == 'card', bg = id.startsWith('b');
-    final active = !card && w[id[0]].toString() == id[1];
+    final active =
+        !card && (id[0] == 'd' ? w.dice : w[id[0]]).toString() == id[1];
     final owned = w.owns(id);
     final name = shopNames[id]!;
     final path = card

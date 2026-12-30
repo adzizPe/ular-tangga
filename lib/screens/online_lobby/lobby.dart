@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import '../../ads/ads.dart';
 import '../../core/assets/art.dart';
 import '../../multiplayer/api.dart';
+import '../../multiplayer/arena.dart';
+import 'dart:convert';
 import '../../multiplayer/session.dart';
 import '../../multiplayer/social.dart';
 import '../../services/storage/settings.dart';
@@ -11,7 +13,14 @@ import '../gameplay/game.dart';
 import '../main_menu/shop.dart';
 
 class Lobby extends StatefulWidget {
-  const Lobby(this.ads, this.textures, {super.key, this.createOnline});
+  const Lobby(
+    this.ads,
+    this.textures, {
+    super.key,
+    this.createOnline,
+    this.cup = false,
+  });
+  final bool cup;
   final Ads ads;
   final Textures textures;
   final Online Function()? createOnline;
@@ -24,7 +33,8 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
       code = TextEditingController();
   final password = TextEditingController();
   bool create = true;
-  int count = 2;
+  int count = 2, size = 8;
+  bool probing = false;
   Online? online;
   Social? social;
   bool reveal = false;
@@ -32,10 +42,40 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    name.text = widget.ads.sound.settings.wallet.nickname;
+    if (widget.createOnline != null) {
+      _init(false);
+      return;
+    }
+    if (!widget.ads.config.origin.startsWith('https://')) {
+      _init(false);
+      return;
+    }
+    probing = true;
+    _chooseServer();
+  }
+
+  Future<void> _chooseServer() async {
+    bool? arena;
+    try {
+      final raw = await RoomVault().read();
+      if (raw != null) arena = jsonDecode(raw)['origin'] == arenaOrigin;
+    } catch (_) {}
+    final useArena = arena ?? await ArenaApi.available();
+    if (!mounted) return;
+    probing = false;
+    _init(useArena);
+    setState(() {});
+  }
+
+  void _init(bool arena) {
     try {
       final o =
           widget.createOnline?.call() ??
-          Online(HttpsApi(widget.ads.config.origin), RoomVault());
+          Online(
+            arena ? ArenaApi() : HttpsApi(widget.ads.config.origin),
+            RoomVault(),
+          );
       online = o;
       o.charge = widget.ads.sound.settings.wallet.startRoom;
       social = Social(o)..addListener(_sound);
@@ -130,6 +170,96 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final o = online, r = o?.room;
+    if (probing) {
+      return const Jungle(
+        Center(child: CircularProgressIndicator(color: gold)),
+      );
+    }
+    final arena = o?.api is ArenaApi;
+    void search(String kind) {
+      if (!arena) {
+        notice(context, 'Arena belum tersambung. Coba lagi nanti.');
+        return;
+      }
+      o!.enter(
+        'match',
+        name.text.trim().isEmpty ? 'Pemain' : name.text,
+        kind == 'team' ? 4 : 2,
+        kind: kind,
+        size: size,
+      );
+    }
+
+    if (o != null && o.waiting > 0) {
+      return Jungle(
+        Panel('Turnamen Rimba', [
+          Text(
+            o.waitSize == 0
+                ? 'Menunggu hasil pertandingan lain…'
+                : 'Menunggu peserta • ${o.waiting}/${o.waitSize}',
+          ),
+          gap,
+          const LinearProgressIndicator(),
+          gap,
+          GameButton(
+            'Batalkan',
+            o.pending ? null : () => o.cancelSearch(name.text),
+          ),
+        ]),
+      );
+    }
+    if (r != null && r.public && r.status == 'lobby') {
+      return Jungle(
+        Panel('Mencari lawan', [
+          const LinearProgressIndicator(),
+          gap,
+          Text('${r.members.length} dari ${r.capacity} pemain siap'),
+          gap,
+          for (final p in r.members) Text(p.name),
+          if (o!.error.isNotEmpty) Text(o.error),
+          GameButton(
+            'Batalkan pencarian',
+            o.can('leave') ? () => o.act('leave') : o.refresh,
+          ),
+        ]),
+      );
+    }
+    if (widget.cup && r == null && o?.saved != true) {
+      return Jungle(
+        Panel('Turnamen Rimba', [
+          Image.asset(trophy, height: 110),
+          gap,
+          const Text('Piala mingguan • Sistem gugur', style: strong),
+          const Text(
+            'Satu keikutsertaan per akun setiap pekan. Mulai saat bagan penuh. Kembali ke Turnamen setelah menang untuk mengikuti ronde selanjutnya.',
+          ),
+          gap,
+          const Text('Juara mendapat 100 koin dan bingkai Mahkota.'),
+          gap,
+          field('Nama samaran', name, 24),
+          gap,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final n in [8, 16, 32])
+                ChoiceChip(
+                  label: Text('$n'),
+                  selected: n == size,
+                  onSelected: (_) => setState(() => size = n),
+                ),
+            ],
+          ),
+          gap,
+          GameButton(
+            'Daftar / Lanjutkan',
+            o?.pending == true ? null : () => search('cup'),
+            icon: Icons.emoji_events,
+          ),
+          if (!arena) const Text('Arena belum tersambung.'),
+          if (o?.error.isNotEmpty == true) Text(o!.error),
+        ]),
+      );
+    }
     if (r != null && (r.status == 'playing' || r.status == 'finished')) {
       return Game(
         ads: widget.ads,
@@ -146,6 +276,30 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
         ListenableBuilder(
           listenable: wallet,
           builder: (_, child) => Panel('Main Online', [
+            field('Nama samaran', name, 24),
+            gap,
+            GameButton(
+              'Cari Lawan',
+              o?.pending == true ? null : () => search('ranked'),
+              icon: Icons.travel_explore,
+            ),
+            gap,
+            GameButton(
+              'Tim 2 vs 2',
+              o?.pending == true ? null : () => search('team'),
+              icon: Icons.groups,
+              skin: 'tombol-sekunder',
+            ),
+            const Text(
+              'Gratis • Tanpa kode • Poin musim',
+              textAlign: TextAlign.center,
+            ),
+            if (!arena && o != null && widget.createOnline == null)
+              const Text(
+                'Arena belum tersambung. Room teman tetap tersedia.',
+                textAlign: TextAlign.center,
+              ),
+            const Divider(),
             balance(wallet),
             gap,
             Row(
@@ -172,8 +326,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
               ],
             ),
             gap,
-            field('Nama samaran', name, 24),
-            gap,
+
             if (create) ...[
               const Text('Kode 8 digit otomatis • Teman gabung gratis'),
               gap,
@@ -236,31 +389,32 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
           gap,
         ],
         if (r != null) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: label(
-                  r.code,
-                  style: numberStyle.copyWith(fontSize: 30, letterSpacing: 2),
+          if (!r.public)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: label(
+                    r.code,
+                    style: numberStyle.copyWith(fontSize: 30, letterSpacing: 2),
+                  ),
                 ),
-              ),
-              toolButton(
-                'Salin kode',
-                Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    art('popup/tombol-salin', width: 40),
-                    const Icon(Icons.copy, size: 20),
-                  ],
+                toolButton(
+                  'Salin kode',
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      art('popup/tombol-salin', width: 40),
+                      const Icon(Icons.copy, size: 20),
+                    ],
+                  ),
+                  () {
+                    Clipboard.setData(ClipboardData(text: r.code));
+                    notice(context, 'Kode ruang disalin.');
+                  },
                 ),
-                () {
-                  Clipboard.setData(ClipboardData(text: r.code));
-                  notice(context, 'Kode ruang disalin.');
-                },
-              ),
-            ],
-          ),
+              ],
+            ),
           if (o.hostPin != null)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

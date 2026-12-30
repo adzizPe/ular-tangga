@@ -10,10 +10,10 @@ const jumps = {...ladders, ...snakes};
   return (x: row.isOdd ? 9 - column : column, y: 9 - row);
 }
 
-List<int> walkPath(int from, int die) {
-  RangeError.checkValueInInterval(from, 0, 99);
+List<int> walkPath(int from, int die, [int limit = 100]) {
+  RangeError.checkValueInInterval(from, 0, limit - 1);
   RangeError.checkValueInInterval(die, 1, 6);
-  return List.generate(die, (i) => 100 - (100 - from - i - 1).abs());
+  return List.generate(die, (i) => limit - (limit - from - i - 1).abs());
 }
 
 final _random = Random.secure();

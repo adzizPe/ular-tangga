@@ -1,0 +1,26 @@
+[Unit]
+Description=Arena Ular Tangga Azurium
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=rimba
+Group=rimba
+WorkingDirectory=/opt/azurium/server
+Environment=NODE_ENV=production
+Environment=PORT=3079
+Environment=RIMBA_DB=/var/lib/rimba/arena.sqlite
+EnvironmentFile=/etc/azurium/arena.env
+ExecStart=/usr/bin/node /opt/azurium/server/index.mjs
+Restart=on-failure
+RestartSec=3
+StateDirectory=rimba
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

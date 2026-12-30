@@ -1,3 +1,3 @@
 <id-ID>
-Pilih nama samaran sebelum membuat atau bergabung ke room. Tuan rumah bisa melihat sandi lewat ikon mata dan keluar dari lobi tanpa kehilangan kartu. Satu Room Card baru terpakai saat permainan dimulai. Tamu tetap gratis. Tempo dadu kembali seperti semula. Kami juga memperbarui izin dan koneksi mikrofon. Coba suara dua arah dengan teman dewasa dan laporkan kendala ke azuriumstudio@gmail.com.
+Uji lima layar baru, Spin, misi, mode permainan dan kelanjutan tujuh bab Ekspedisi. Periksa progres setelah aplikasi ditutup. Uji room privat lintas jaringan dengan dua pemain dewasa. Cari Lawan, Tim online, peringkat dan turnamen membutuhkan Arena aktif. Laporkan tipe HP, versi Android dan kendala ke azuriumstudio@gmail.com.
 </id-ID>

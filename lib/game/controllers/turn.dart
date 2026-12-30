@@ -25,7 +25,7 @@ class TurnTimeline {
       final hit = flight + i * step + 280;
       if (before < hit && ms >= hit) yield 'efekpion';
     }
-    if (move.to == 100 && before < duration && ms >= duration) {
+    if (move.to == move.limit && before < duration && ms >= duration) {
       yield 'confetti-pop-sound';
     }
   }

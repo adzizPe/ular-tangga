@@ -5,7 +5,9 @@ import 'rimba.dart';
 class PlayerCard extends StatelessWidget {
   const PlayerCard({
     required this.seat,
+    this.character,
     required this.name,
+    this.tinted = false,
     required this.position,
     required this.face,
     required this.active,
@@ -22,8 +24,10 @@ class PlayerCard extends StatelessWidget {
     super.key,
   });
   final int seat, position, face;
+  final int? character;
   final int? seconds;
   final String name;
+  final bool tinted;
   final String? emote;
   final bool active, cpu, compact, short, busy, bonus;
   final VoidCallback? onRoll, onEmote;
@@ -51,7 +55,7 @@ class PlayerCard extends StatelessWidget {
                 color: const Color(0xff092d26),
                 border: Border.all(color: accent, width: 1.6),
               ),
-              child: avatar(seat, 42),
+              child: avatar(character ?? seat, 42),
             ),
             if (onEmote != null)
               Positioned(
@@ -79,7 +83,13 @@ class PlayerCard extends StatelessWidget {
         children: [
           SizedBox(
             height: 20,
-            child: label(name, style: strong.copyWith(fontSize: 16)),
+            child: label(
+              name,
+              style: strong.copyWith(
+                fontSize: 16,
+                color: tinted ? const Color(0xff30f7d9) : cream,
+              ),
+            ),
           ),
           SizedBox(
             height: 16,
@@ -88,7 +98,7 @@ class PlayerCard extends StatelessWidget {
                   ? 'Giliran'
                   : cpu
                   ? 'Komputer'
-                  : animals[seat],
+                  : animals[character ?? seat],
               style: strong.copyWith(color: accent, fontSize: 12),
             ),
           ),

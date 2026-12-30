@@ -1,0 +1,21 @@
+[Unit]
+Description=Relai suara privat Ular Tangga
+After=network-online.target
+
+[Service]
+User=turnserver
+Group=turnserver
+ExecStart=/usr/bin/turnserver -c /etc/azurium/turn.conf
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+RuntimeDirectory=rimba-turn
+StateDirectory=rimba-turn
+WorkingDirectory=/var/lib/rimba-turn
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

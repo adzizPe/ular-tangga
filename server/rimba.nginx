@@ -1,0 +1,28 @@
+server {
+    listen 80;
+    server_name rimba.129-226-88-24.sslip.io;
+
+    location /api/games/snakes/ {
+        client_max_body_size 80k;
+        proxy_pass http://127.0.0.1:3079;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        access_log off;
+    }
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:3079;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+        access_log off;
+    }
+    location / { return 404; }
+}

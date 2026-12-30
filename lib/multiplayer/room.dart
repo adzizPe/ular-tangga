@@ -5,7 +5,9 @@ typedef Member = ({int seat, String name, bool ready, bool connected});
 
 class Room {
   Room(Json data)
-    : code = data['code'],
+    : kind = data['kind'] ?? 'private',
+      matchId = data['matchId'],
+      code = data['code'],
       seat = data['seat'],
       capacity = data['capacity'],
       host = data['hostSeat'],
@@ -54,7 +56,9 @@ class Room {
       throw const FormatException('Ruang tidak valid');
     }
   }
-  final String code, status, reason;
+  final String? matchId;
+  final String kind, code, status, reason;
+  bool get public => kind != 'private';
   final int seat, capacity, revision, serverTime, expires, host;
   final int? deadline;
   final MatchState? game;
@@ -75,7 +79,7 @@ class Room {
           members.length == capacity &&
           members.every((m) => m.ready),
     'roll' => status == 'playing' && game?.turn == seat && seconds > 0,
-    'rematch' => status == 'finished' && owner,
+    'rematch' => !public && status == 'finished' && owner,
     'leave' => true,
     _ => false,
   };

@@ -10,9 +10,13 @@ class Victory extends StatelessWidget {
     this.again,
     this.menu, {
     this.guest = false,
+    this.detail = "Sampai di petak 100!",
+    this.stars = false,
+    this.public = false,
     super.key,
   });
-  final String name;
+  final String name, detail;
+  final bool stars, public;
   final int seat;
   final bool light, guest;
   final VoidCallback? again, menu;
@@ -69,13 +73,23 @@ class Victory extends StatelessWidget {
         liveRegion: true,
         child: label('$name menang!', style: titleStyle),
       ),
-      const Text('Sampai di petak 100!'),
+      Text(detail, textAlign: TextAlign.center),
+      if (stars)
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.star, color: gold),
+            Icon(Icons.auto_awesome, color: gold),
+            Icon(Icons.star, color: gold),
+          ],
+        ),
       const SizedBox(height: 24),
-      GameButton(
-        guest ? 'Menunggu pembuat ruang' : 'Main Lagi',
-        again,
-        icon: Icons.refresh,
-      ),
+      if (!public)
+        GameButton(
+          guest ? 'Menunggu pembuat ruang' : 'Main Lagi',
+          again,
+          icon: Icons.refresh,
+        ),
       gap,
       GameButton(
         'Menu Utama',

@@ -46,8 +46,10 @@ class CubePainter extends CustomPainter {
     this.board,
     this.destination, {
     this.skin = 0,
+    this.aura = false,
   }) : super(repaint: progress);
   final int skin;
+  final bool aura;
   final Textures textures;
   final TurnTimeline line;
   final Animation<double> progress;
@@ -78,6 +80,17 @@ class CubePainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: .48 - h * .28),
     );
     canvas.translate(0, -area.height * .14 * h);
+    if (aura) {
+      final radius = area.width * .15;
+      canvas.drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xffffd933), Color(0x00ffc430)],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius)),
+      );
+    }
     final rot = rotation(
       line.move.die,
       line.light ? 1 : (t * 1.22).clamp(0, 1),

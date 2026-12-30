@@ -62,7 +62,7 @@ class _BootState extends State<Boot> {
           // Menu dapat dibuka sementara papan disiapkan. Mode permainan menunggu tekstur jika perlu.
           unawaited(
             app.textures
-                .load(app.ads.sound.settings.wallet['d'])
+                .load(app.ads.sound.settings.wallet.dice)
                 .catchError((Object _) {}),
           );
           return app;
@@ -169,7 +169,7 @@ class _UlarTanggaState extends State<UlarTangga> with WidgetsBindingObserver {
       listenable: sound.settings.wallet,
       builder: (_, body) => Costume(
         sound.settings.wallet['b'],
-        sound.settings.wallet['d'],
+        sound.settings.wallet.dice,
         child: body!,
       ),
       child: BillingScope(

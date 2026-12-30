@@ -10,7 +10,7 @@ import '../services/audio/sound.dart';
 class Social extends ChangeNotifier {
   Social(this.online);
   final Online online;
-  Timer? _poll, _beat;
+  Timer? _poll, _beat, _toast;
   final _peers = <int, ({String id, RTCPeerConnection pc})>{};
   final _tracks = <int, MediaStreamTrack>{};
   MediaStream? _stream;
@@ -151,7 +151,13 @@ class Social extends ChangeNotifier {
   }
 
   Future<void> join() async {
-    if (!_active || joining || speaking || !online.connected) return;
+    if (online.room?.public != false ||
+        !_active ||
+        joining ||
+        speaking ||
+        !online.connected) {
+      return;
+    }
     joining = true;
     message = '';
     notifyListeners();
@@ -203,6 +209,7 @@ class Social extends ChangeNotifier {
         return;
       }
       joining = false;
+      message = 'Suara aktif. Tunggu teman menyalakan mikrofon.';
       _wake();
       int missed = 0;
       _beat = Timer.periodic(const Duration(seconds: 5), (_) async {
@@ -260,18 +267,46 @@ class Social extends ChangeNotifier {
         }
       };
       pc.onConnectionState = (s) {
+        if (_peers[seat]?.pc != pc) return;
+        if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          message = 'Suara terhubung • ${_tracks.length} teman';
+          _toast?.cancel();
+          _toast = Timer(const Duration(seconds: 3), () {
+            if (gen == _call && message.startsWith('Suara terhubung')) {
+              message = '';
+              notifyListeners();
+            }
+          });
+          notifyListeners();
+          if (defaultTargetPlatform == TargetPlatform.android) {
+            unawaited(
+              Helper.setSpeakerphoneOnButPreferBluetooth()
+                  .then<void>((_) {})
+                  .catchError((Object _) {}),
+            );
+          }
+        }
         if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed &&
             _peers[seat]?.pc == pc) {
           _remove(seat);
           message = 'Suara terputus. Mencoba menyambung kembali…';
           notifyListeners();
-          _wake();
+          // Ganti id agar kedua sisi membuang deskripsi lama setelah berganti jaringan.
+          _session = const Uuid().v4();
+          for (final other in _peers.keys.toList()) {
+            _remove(other);
+          }
+          _voice(true, join: true)
+              .then((_) {
+                if (gen == _call) _wake();
+              })
+              .catchError((Object _) {});
         }
       };
       for (final track in _stream!.getAudioTracks()) {
         await pc.addTrack(track, _stream!);
       }
-      if (gen == _call && mine < seat) await _describe(seat, true);
+      if (gen == _call && mine < seat) unawaited(_describe(seat, true));
     }
   }
 
@@ -345,6 +380,11 @@ class Social extends ChangeNotifier {
   void leave() {
     _call++;
     _beat?.cancel();
+    _toast?.cancel();
+    if (message.startsWith('Suara aktif') ||
+        message.startsWith('Suara terhubung')) {
+      message = '';
+    }
     for (final seat in _peers.keys.toList()) {
       _remove(seat);
     }

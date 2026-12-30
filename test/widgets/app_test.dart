@@ -231,6 +231,74 @@ void main() {
       )..addFont(rootBundle.load('assets/fonts/$path.ttf'))).load();
     }
   });
+  testWidgets('menu Rimba 9 dan layar progres', (t) async {
+    final (ads, tex) = await setup(t);
+    await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
+    await loadImages(t);
+    await screenshot(t, 'rimba-menu');
+    for (final (key, file) in [
+      ('Profil Pemain', 'profil'),
+      ('Spin', 'spin'),
+      ('Misi', 'harian'),
+      ('Ekspedisi', 'peta'),
+      ('Koleksi', 'koleksi'),
+      ('Vs Komputer', 'mode'),
+      ('Main Online', 'online'),
+      ('Turnamen', 'piala'),
+    ]) {
+      await t.tap(find.bySemanticsLabel(key));
+      await t.pumpAndSettle();
+      await screenshot(t, 'rimba-$file');
+      if (key == 'Spin') {
+        await t.tap(find.text('Putar Gratis'));
+        await t.pumpAndSettle();
+        expect(ads.sound.settings.wallet.freeSpin, isFalse);
+        await screenshot(t, 'rimba-hasil');
+        await t.runAsync(() => tex.load(ads.sound.settings.wallet.dice));
+      }
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+  for (final variant in [
+    Variant.blitz,
+    Variant.power,
+    Variant.twin,
+    Variant.survival,
+    Variant.team,
+    Variant.chaos,
+  ]) {
+    testWidgets('Mode baru ${variant.name}', (t) async {
+      final (ads, tex) = await setup(t);
+      await gameScreen(
+        t,
+        ads,
+        tex,
+        MatchState.start(variant == Variant.team ? 4 : 2, variant: variant),
+      );
+      await loadImages(t);
+      await t.tap(find.text('Lempar'));
+      await t.pump();
+      if ([Variant.power, Variant.twin].contains(variant)) {
+        await t.pump(const Duration(milliseconds: 180));
+        await screenshot(t, 'rimba-${variant.name}', settle: false);
+        if (variant == Variant.power) {
+          await t.tap(find.text('Lewati lawan'));
+        } else {
+          await t.tap(find.byTooltip('Pilih 5').first);
+        }
+        await t.pump();
+      }
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(ads.sound.settings.load(Mode.local)?.rolls, 1);
+      if (variant != Variant.power && variant != Variant.twin) {
+        await screenshot(t, 'rimba-${variant.name}');
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   test('absensi satu kali per tanggal dan hadiah tetap tersimpan', () async {
     SharedPreferences.setMockInitialValues({});
     final db = await SharedPreferences.getInstance();
@@ -277,7 +345,7 @@ void main() {
       await t.pumpAndSettle();
       final button = find.byTooltip('Absensi harian');
       expect(t.getCenter(button).dx, lessThan(60));
-      expect(t.getCenter(button).dy, lessThan(60));
+      expect(t.getCenter(button).dy, lessThan(350));
       expect(find.byTooltip('Informasi'), findsNothing);
       if (day == 14) await screenshot(t, 'lencana');
       for (final state in [
@@ -413,25 +481,25 @@ void main() {
     await loadImages(t);
     expect(find.text('Usia pemain'), findsNothing);
     expect(ads.sound.settings.adult, isNull);
-    final tools = t.getRect(find.text('Suara'));
-    expect(tools.bottom, lessThanOrEqualTo(844 - 114));
+    final tools = t.getRect(find.text('Pengaturan'));
+    expect(tools.bottom, lessThanOrEqualTo(844 - 104));
     await screenshot(t, 'menu-banner');
-    expect(find.text('Toko'), findsNothing);
-    expect(find.text('Misi'), findsNothing);
+    expect(find.text('Toko'), findsOneWidget);
+    expect(find.text('Misi'), findsOneWidget);
     expect(find.byIcon(Icons.info_outline), findsNothing);
     await t.tap(find.text('Pengaturan'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Misi'));
+    await t.tap(find.text('Misi').last);
     await t.pumpAndSettle();
     await screenshot(t, 'misi');
     await t.tap(find.byTooltip('Tutup').last);
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Tutup'));
     await t.pumpAndSettle();
-    expect(t.getRect(find.text('Suara')), tools);
+    expect(t.getRect(find.text('Pengaturan')), tools);
     await t.tap(find.text('Pengaturan'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Toko'));
+    await t.tap(find.text('Toko').last);
     await t.pumpAndSettle();
     await screenshot(t, 'toko');
     for (final tab in ['Latar', 'Dadu']) {
@@ -452,7 +520,7 @@ void main() {
       await t.pumpAndSettle();
       await screenshot(t, 'tema-$i');
     }
-    await t.tap(find.text('Vs Komputer'));
+    await t.tap(find.bySemanticsLabel('Vs Komputer'));
     await t.pumpAndSettle();
     await t.tap(find.text('Mulai baru'));
     await t.pumpAndSettle();
@@ -584,7 +652,7 @@ void main() {
   ) async {
     final entries =
         jsonDecode(File('tool/assets.json').readAsStringSync()) as Map;
-    expect(entries.length, 105);
+    expect(entries.length, 108);
     await t.runAsync(() async {
       for (final key in entries.keys) {
         if (key.endsWith('roomcard.png') ||
@@ -645,7 +713,10 @@ void main() {
       );
       await loadImages(t);
       expect(find.bySemanticsLabel('Main Online'), findsOneWidget);
-      expect(t.getCenter(find.text('Suara')).dx, closeTo(195, 1));
+      expect(
+        t.getCenter(find.bySemanticsLabel('Main Online')).dx,
+        closeTo(195, 20),
+      );
       await t.tap(find.bySemanticsLabel('Main Online'));
       await t.pumpAndSettle();
       expect(find.text('Buat Room'), findsOneWidget);
@@ -671,7 +742,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Turnamen Rimba'), findsOneWidget);
       await screenshot(t, 'turnamen');
-      await t.tap(find.text('Kembali ke menu').last);
+      await t.tap(find.byTooltip('Tutup').last);
       await t.pumpAndSettle();
       await t.longPress(find.byKey(const ValueKey('ad-status')));
       await t.pumpAndSettle();
@@ -725,7 +796,11 @@ void main() {
       await screenshot(t, 'bantuan');
       await t.tap(find.text('Tutup'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Suara'));
+      await t.tap(find.text('Pengaturan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Efek suara'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Tutup'));
       await t.pumpAndSettle();
       expect(ads.sound.settings.effects, false);
       await t.tap(find.bySemanticsLabel('Satu HP'));

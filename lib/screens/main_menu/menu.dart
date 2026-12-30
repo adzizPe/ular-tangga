@@ -7,6 +7,10 @@ import '../../game/models/match_state.dart';
 import '../../services/storage/settings.dart';
 import '../../services/storage/attendance.dart';
 import 'attendance_panel.dart';
+import 'shop.dart';
+import 'rimba_art.dart';
+import 'journey.dart';
+import 'rewards.dart';
 import '../../widgets/rimba.dart';
 import '../settings/preferences.dart';
 import '../gameplay/game.dart';
@@ -39,7 +43,7 @@ class _MenuState extends State<Menu> {
       // Persiapkan papan setelah menu interaktif. Coba lagi saat dipilih.
       if (!widget.textures.ready) {
         unawaited(
-          widget.textures.load(s.wallet['d']).catchError((Object _) {}),
+          widget.textures.load(s.wallet.dice).catchError((Object _) {}),
         );
       }
       unawaited(
@@ -126,9 +130,14 @@ class _MenuState extends State<Menu> {
     }
   }
 
-  Future<void> _mode(Mode mode, {bool resume = false}) async {
+  Future<void> _mode(
+    Mode mode, {
+    bool resume = false,
+    int chapter = 0,
+    bool cup = false,
+  }) async {
     try {
-      final skin = s.wallet['d'];
+      final skin = s.wallet.dice;
       if (!widget.textures.readyFor(skin)) {
         await widget.textures.load(skin);
       }
@@ -147,24 +156,57 @@ class _MenuState extends State<Menu> {
           transitionDuration: const Duration(milliseconds: 60),
           reverseTransitionDuration: Duration.zero,
           pageBuilder: (_, a, b) =>
-              Builder(builder: (_) => Lobby(ads, widget.textures)),
+              Builder(builder: (_) => Lobby(ads, widget.textures, cup: cup)),
         ),
       );
       return;
     }
     final saved = s.load(mode);
     MatchState? state;
-    if (resume && saved != null) {
+    if (chapter > 0) {
+      state = MatchState.start(
+        chapter >= 5 ? 3 : 2,
+        variant: adventures[chapter - 1],
+        chapter: chapter,
+      );
+    } else if (resume && saved != null) {
       state = saved;
     } else {
       int count = saved?.positions.length ?? 2;
+      var variant = Variant.classic;
       state = await dialog<MatchState>(
         context,
         StatefulBuilder(
           builder: (ctx, refresh) => Panel(
             mode == Mode.cpu ? 'Vs Komputer' : 'Satu HP',
             [
-              playerCount(count, (n) => refresh(() => count = n)),
+              playerCount(
+                count,
+                (n) => refresh(() {
+                  count = n;
+                  if (n != 4 && variant == Variant.team) {
+                    variant = Variant.classic;
+                  }
+                }),
+              ),
+              gap,
+              DropdownButton<Variant>(
+                value: variant,
+                isExpanded: true,
+                dropdownColor: pine,
+                items: [
+                  for (final v in Variant.values)
+                    DropdownMenuItem(
+                      value: v,
+                      child: Text(v.label, style: strong),
+                    ),
+                ],
+                onChanged: (v) => refresh(() {
+                  variant = v!;
+                  if (v == Variant.team) count = 4;
+                }),
+              ),
+              Text(variant.info, textAlign: TextAlign.center),
               if (mode == Mode.cpu) ...[
                 gap,
                 Text(
@@ -195,7 +237,12 @@ class _MenuState extends State<Menu> {
                       )) {
                     return;
                   }
-                  if (ctx.mounted) Navigator.pop(ctx, MatchState.start(count));
+                  if (ctx.mounted) {
+                    Navigator.pop(
+                      ctx,
+                      MatchState.start(count, variant: variant),
+                    );
+                  }
                 },
                 skin: 'tombol-sekunder',
                 icon: Icons.casino,
@@ -294,7 +341,7 @@ class _MenuState extends State<Menu> {
           gap,
           Text(
             ads.checkMessage.isEmpty
-                ? 'Video hanya diputar dari Misi. Tayangan dihitung oleh SDK Google.'
+                ? 'Video tersedia di Misi dan Spin. Tayangan dihitung oleh SDK Google.'
                 : ads.checkMessage,
             textAlign: TextAlign.center,
           ),
@@ -309,175 +356,115 @@ class _MenuState extends State<Menu> {
     ),
   );
 
-  Widget _tournament() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    child: Press(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: gold, width: 2),
-          gradient: const LinearGradient(
-            colors: [Color(0xff341848), Color(0xff83366c), Color(0xff40193d)],
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black45,
-              offset: Offset(0, 3),
-              blurRadius: 3,
+  void _panel(Widget panel) => _open(() => dialog(context, panel));
+  void _map() => _open(() async {
+    final chapter = await dialog<int>(context, Expedition(s.wallet));
+    if (chapter != null && mounted) {
+      final saved = s.load(Mode.cpu);
+      if (saved?.chapter == chapter && saved?.winner == null) {
+        await _mode(Mode.cpu, resume: true);
+        return;
+      }
+      if (saved != null &&
+          saved.rolls > 0 &&
+          saved.winner == null &&
+          !await confirm(
+            context,
+            'Mulai ekspedisi?',
+            'Permainan komputer yang tersimpan akan diganti.',
+            'Mulai',
+          )) {
+        return;
+      }
+      if (mounted) await _mode(Mode.cpu, chapter: chapter);
+    }
+  });
+  Widget _head() {
+    final w = s.wallet;
+    Widget currency(Widget icon, int count) => Expanded(
+      flex: 23,
+      child: touch(
+        'Toko • $count',
+        () => _panel(Shop(ads, false)),
+        trim(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+            child: Row(
+              children: [
+                icon,
+                const SizedBox(width: 4),
+                Expanded(
+                  child: label(
+                    '$count',
+                    style: numberStyle.copyWith(fontSize: 18),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: cream,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            minimumSize: const Size(48, 48),
-          ),
-          onPressed: () => _open(
-            () => dialog(
-              context,
-              Builder(
-                builder: (ctx) => Panel('Turnamen Rimba', [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        height: 155,
-                        decoration: const BoxDecoration(
-                          gradient: RadialGradient(
-                            colors: [Color(0xffba8c31), Colors.transparent],
-                          ),
-                        ),
-                      ),
-                      for (final side in [-1, 1])
-                        Align(
-                          alignment: Alignment(.74 * side, 0),
-                          child: const Icon(
-                            Icons.auto_awesome,
-                            color: gold,
-                            size: 26,
-                          ),
-                        ),
-                      Image.asset(trophy, height: 132, cacheHeight: 360),
-                    ],
-                  ),
-                  Center(
-                    child: Text(
-                      'Akan datang',
-                      style: titleStyle.copyWith(color: gold, fontSize: 24),
-                    ),
-                  ),
-                  gap,
-                  const Text(
-                    'Siapa yang akan mengangkat piala rimba? Sambil menunggu turnamen dibuka, ajak temanmu berlatih di Main Online.',
-                    textAlign: TextAlign.center,
-                  ),
-                  gap,
-                  GameButton('Kembali ke menu', () => Navigator.pop(ctx)),
-                ]),
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.emoji_events_rounded, color: gold, size: 28),
-              const SizedBox(width: 8),
-              Expanded(
-                child: label(
-                  'Turnamen',
-                  style: titleStyle.copyWith(fontSize: 21),
-                ),
-              ),
-              const SizedBox(width: 8),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: gold,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  child: Text(
-                    'Akan datang',
-                    textScaler: TextScaler.noScaling,
-                    style: strong.copyWith(fontSize: 12, color: pine),
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),
-    ),
-  );
-
-  Widget _tools() {
-    final on = s.music || s.effects;
+    );
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (final (key, title, action) in <(String, String, VoidCallback)>[
-          (
-            'pengaturan',
-            'Pengaturan',
-            () => _open(() => dialog(context, Preferences(ads, inMenu: true))),
-          ),
-          (
-            on ? 'suara-aktif' : 'suara-mati',
-            'Suara',
-            () {
-              s.change('music', !on);
-              s.change('effects', !on);
-            },
-          ),
-          ('bantuan', 'Bantuan', () => _open(() => help(context, ads: ads))),
-        ])
-          Flexible(
-            child: SizedBox(
-              width: 84,
-              child: Semantics(
-                button: true,
-                label: key.startsWith('suara')
-                    ? (on ? 'Matikan suara' : 'Nyalakan suara')
-                    : title,
-                excludeSemantics: true,
-                onTap: action,
-                child: Press(
-                  enabled: true,
-                  child: InkWell(
-                    onTap: action,
-                    borderRadius: BorderRadius.circular(16),
+        Expanded(
+          flex: 53,
+          child: touch(
+            'Profil Pemain',
+            () => _panel(ProfilePanel(w)),
+            trim(
+              Row(
+                children: [
+                  Flexible(flex: 3, child: FittedBox(child: portrait(w, 54))),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 6,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      padding: const EdgeInsets.only(right: 9),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          art('icons/tombol-$key', height: 48),
-                          SizedBox(
-                            height: 20,
+                          Flexible(
                             child: label(
-                              title,
-                              style: strong.copyWith(
-                                fontSize: 14,
-                                shadows: [
-                                  const Shadow(
-                                    color: Colors.black,
-                                    blurRadius: 6,
-                                  ),
-                                ],
+                              w.nickname,
+                              style: titleStyle.copyWith(
+                                fontSize: 19,
+                                color: w['c'] == 1 ? sea : cream,
                               ),
+                            ),
+                          ),
+                          Flexible(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: label(
+                                    'Lv. ${w.level}',
+                                    style: strong.copyWith(fontSize: 13),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(child: gauge(w['xp'] % 200 / 200)),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
+              radius: 21,
             ),
           ),
+        ),
+        const SizedBox(width: 5),
+        currency(
+          const Icon(Icons.monetization_on_rounded, color: gold, size: 23),
+          w.coins,
+        ),
+        const SizedBox(width: 4),
+        currency(art('store/card', width: 24), w.cards),
       ],
     );
   }
@@ -485,153 +472,307 @@ class _MenuState extends State<Menu> {
   @override
   Widget build(BuildContext context) => Jungle(
     ListenableBuilder(
-      listenable: Listenable.merge([ads, s]),
+      listenable: Listenable.merge([ads, s, s.wallet]),
       builder: (context, _) {
-        final saved = s.load(s.recent),
-            show = saved != null && saved.winner == null && saved.rolls > 0;
+        final w = s.wallet, saved = s.load(s.recent);
+        final resume = saved != null && saved.winner == null && saved.rolls > 0;
         return LayoutBuilder(
           builder: (context, c) {
             final width = c.maxWidth;
-            final wide = width > c.maxHeight * 1.22;
-            final buttons = Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (show)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 6),
-                    child: GameButton(
-                      'Lanjutkan • ${s.recent == Mode.cpu ? 'Komputer' : 'Satu HP'}',
-                      () => _open(() => _mode(s.recent, resume: true)),
-                      icon: Icons.play_arrow,
-                      skin: 'tombol-sekunder',
-                    ),
-                  ),
-                for (final (mode, key, title) in [
-                  (Mode.cpu, 'komputer', 'Vs Komputer'),
-                  (Mode.online, 'online', 'Main Online'),
-                  (Mode.local, 'satu-hp', 'Satu HP'),
-                ])
-                  _CarvedButton(key, title, () => _open(() => _mode(mode))),
-                const SizedBox(height: 8),
-                _tournament(),
-                _tools(),
-              ],
-            );
+            final wide = width > c.maxHeight * 1.15;
             final hero = Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 44),
+                Expanded(
+                  flex: 26,
                   child: GestureDetector(
                     key: const ValueKey('ad-status'),
                     behavior: HitTestBehavior.opaque,
                     onLongPress: _status,
-                    child: art(
-                      'mainmenu/judul-ular-tangga',
-                      height: min(76, c.maxHeight * .09),
-                      label: 'Ular Tangga',
+                    child: Center(
+                      child: Semantics(
+                        label: 'Ular Tangga',
+                        image: true,
+                        child: ShaderMask(
+                          shaderCallback: (r) => const LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              Colors.white,
+                              Colors.white,
+                              Colors.transparent,
+                            ],
+                            stops: [0, .065, .935, 1],
+                          ).createShader(r),
+                          blendMode: BlendMode.dstIn,
+                          child: ShaderMask(
+                            shaderCallback: (r) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.white,
+                                Colors.white,
+                                Colors.transparent,
+                              ],
+                              stops: [0, .14, .86, 1],
+                            ).createShader(r),
+                            blendMode: BlendMode.dstIn,
+                            child: sprite('menu', 30, 145, 792, 242),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 Expanded(
-                  child: Center(
-                    child: FractionallySizedBox(
-                      widthFactor: .72,
-                      child: art('mainmenu/ilustrasi-menu'),
-                    ),
+                  flex: 74,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 20,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Tooltip(
+                                message: 'Absensi harian',
+                                child: medallion(
+                                  'Absen',
+                                  29,
+                                  443,
+                                  () => _visit(tapped: true),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: medallion(
+                                'Rank',
+                                29,
+                                636,
+                                () => _panel(RankPanel(w)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 60,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            art('mainmenu/ilustrasi-menu'),
+                            if (!s.light &&
+                                !MediaQuery.disableAnimationsOf(context) &&
+                                !busy)
+                              const Glints(),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 20,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: medallion(
+                                'Spin',
+                                688,
+                                443,
+                                () => _panel(DailySpin(ads)),
+                                ping: w.freeSpin,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: medallion(
+                                'Misi',
+                                688,
+                                636,
+                                () => _panel(DailyTasks(ads)),
+                                ping: w.completed == 5 && w['chest'] < w.today,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             );
-            return Stack(
-              fit: StackFit.expand,
+            Widget carved(
+              String title,
+              Mode mode,
+              double x,
+              double y,
+              double w,
+              double h,
+            ) => touch(
+              title,
+              () => _open(() => _mode(mode)),
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(60),
+                    child: sprite('menu', x, y, w, h),
+                  ),
+                ],
+              ),
+            );
+            Widget entry(String title, Mode mode) => Expanded(
+              child: carved(
+                title,
+                mode,
+                mode == Mode.cpu ? 22 : 433,
+                1211,
+                398,
+                136,
+              ),
+            );
+            final choices = Column(
               children: [
-                Column(
-                  children: [
-                    Expanded(
+                if (resume)
+                  Expanded(
+                    flex: 15,
+                    child: jewel(
+                      'Lanjutkan • ${s.recent == Mode.cpu ? 'Komputer' : 'Satu HP'}',
+                      Icons.play_arrow,
+                      () => _open(() => _mode(s.recent, resume: true)),
+                      font: 17,
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Expanded(
+                  flex: 31,
+                  child: carved('Main Online', Mode.online, 30, 935, 792, 258),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  flex: 19,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      entry('Vs Komputer', Mode.cpu),
+                      const SizedBox(width: 6),
+                      entry('Satu HP', Mode.local),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  flex: 19,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: jewel(
+                          'Turnamen',
+                          Icons.emoji_events,
+                          () => _open(() => _mode(Mode.online, cup: true)),
+                          color: const Color(0xff671c69),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: jewel(
+                          'Ekspedisi',
+                          Icons.map_rounded,
+                          _map,
+                          color: const Color(0xff854321),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Expanded(
+                  flex: 27,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      for (final (text, x, action)
+                          in <(String, int, VoidCallback)>[
+                            ('Koleksi', 56, () => _panel(Inventory(w))),
+                            ('Toko', 258, () => _panel(Shop(ads, false))),
+                            (
+                              'Pengaturan',
+                              458,
+                              () => _panel(Preferences(ads, inMenu: true)),
+                            ),
+                            (
+                              'Bantuan',
+                              657,
+                              () => _open(() => help(context, ads: ads)),
+                            ),
+                          ])
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: medallion(text, x, 1584, action),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            return Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 920 : 520),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 8,
+                          vertical: 6,
                         ),
-                        child: LayoutBuilder(
-                          builder: (_, box) {
-                            final w = min(
-                              wide ? width * .44 : box.maxWidth,
-                              min(
-                                350.0,
-                                max(
-                                  224.0,
-                                  (box.maxHeight - (show ? 216 : 156)) *
-                                      (wide ? 1.4 : .82),
-                                ),
-                              ),
-                            );
-                            final choices = SizedBox(width: w, child: buttons);
-                            if (wide) {
-                              return Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 490,
-                                      ),
-                                      child: hero,
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: min(60, max(38, c.maxHeight * .082)),
+                              child: _head(),
+                            ),
+                            const SizedBox(height: 4),
+                            Expanded(
+                              child: wide
+                                  ? Row(
+                                      children: [
+                                        Expanded(child: hero),
+                                        Expanded(child: choices),
+                                      ],
+                                    )
+                                  : Column(
+                                      children: [
+                                        Expanded(
+                                          flex: resume ? 42 : 48,
+                                          child: hero,
+                                        ),
+                                        Expanded(
+                                          flex: resume ? 58 : 52,
+                                          child: choices,
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  SingleChildScrollView(child: choices),
-                                ],
-                              );
-                            }
-                            final height = max(
-                              box.maxHeight,
-                              max(92.0, min(76.0, c.maxHeight * .09) + 14) +
-                                  w * 184 / 820 * 3 +
-                                  152 +
-                                  (show ? 64 : 0),
-                            );
-                            return Center(
-                              child: SingleChildScrollView(
-                                child: SizedBox(
-                                  width: min(510.0, width),
-                                  height: height,
-                                  child: Column(
-                                    children: [
-                                      Expanded(child: hero),
-                                      const SizedBox(height: 6),
-                                      choices,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    if (width >= 320 &&
-                        c.maxHeight >= 320 &&
-                        ads.config.banner.isNotEmpty)
-                      SizedBox(
-                        height: 114,
-                        child: ads.allowMenu
-                            ? MenuBanner(
-                                ads,
-                                width.floor(),
-                                key: ValueKey(width.floor()),
-                              )
-                            : null,
-                      ),
-                  ],
-                ),
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: CalendarButton(
-                    attendance.count,
-                    () => _visit(tapped: true),
                   ),
                 ),
+                if (width >= 320 &&
+                    c.maxHeight >= 430 &&
+                    ads.config.banner.isNotEmpty)
+                  SizedBox(
+                    height: 104,
+                    child: ads.allowMenu
+                        ? MenuBanner(
+                            ads,
+                            width.floor(),
+                            key: ValueKey(width.floor()),
+                          )
+                        : null,
+                  ),
               ],
             );
           },
@@ -639,59 +780,4 @@ class _MenuState extends State<Menu> {
       },
     ),
   );
-}
-
-class _CarvedButton extends StatefulWidget {
-  const _CarvedButton(this.asset, this.title, this.onTap);
-  final String asset, title;
-  final VoidCallback onTap;
-  @override
-  State<_CarvedButton> createState() => _CarvedButtonState();
-}
-
-class _CarvedButtonState extends State<_CarvedButton> {
-  bool pressed = false;
-  @override
-  Widget build(BuildContext context) => (Costume.of(context)?.scene ?? 0) > 0
-      ? AspectRatio(
-          aspectRatio: 820 / 184,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: GameButton(
-              widget.title,
-              widget.onTap,
-              icon: switch (widget.asset) {
-                'komputer' => Icons.smart_toy_rounded,
-                'online' => Icons.public,
-                _ => Icons.groups,
-              },
-              skin: widget.asset == 'online'
-                  ? 'tombol-sekunder'
-                  : 'tombol-utama',
-            ),
-          ),
-        )
-      : Semantics(
-          button: true,
-          label: widget.title,
-          child: Press(
-            enabled: true,
-            child: InkWell(
-              onTap: widget.onTap,
-              onHighlightChanged: (v) {
-                if (mounted) setState(() => pressed = v);
-              },
-              borderRadius: BorderRadius.circular(50),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: AspectRatio(
-                  aspectRatio: 820 / 184,
-                  child: art(
-                    'buttons/tombol-${widget.asset}-gaya-ukir${pressed ? '-tekan' : ''}',
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
 }

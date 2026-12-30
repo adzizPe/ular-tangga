@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 import '../game/models/match_state.dart';
 import 'api.dart';
+import 'arena.dart';
 import 'room.dart';
 
 abstract interface class Vault {
@@ -71,11 +72,15 @@ class Online extends ChangeNotifier {
   bool _opening = false;
   int _link = 0;
   DateTime _nextTry = DateTime.fromMillisecondsSinceEpoch(0);
-  bool get live => _socket != null;
+  bool get live =>
+      _socket != null || api is ArenaApi && (api as ArenaApi).liveConnected;
+  int waiting = 0, waitSize = 0;
+  Timer? _search;
   void Function(int seat, String key, int id)? onEmote;
 
   void _disconnect() {
     _link++;
+    if (api is ArenaApi) (api as ArenaApi).disconnect();
     _opening = false;
     final old = _socket;
     _socket = null;
@@ -90,6 +95,35 @@ class Online extends ChangeNotifier {
         live ||
         _opening ||
         DateTime.now().isBefore(_nextTry)) {
+      return;
+    }
+    if (client is ArenaApi) {
+      client.connect(
+        _code,
+        _token,
+        (data) {
+          if (!active || !saved) return;
+          if (data['voiceUpdate'] == true) {
+            voiceUpdate?.call();
+            return;
+          }
+          if (data.containsKey('emote')) {
+            onEmote?.call(data['seat'], data['emote'], data['id']);
+            return;
+          }
+          if (data['code'] != _code) return;
+          try {
+            _accept(data, animate: connected);
+            notifyListeners();
+            if (!pending) _schedule();
+          } catch (_) {
+            unawaited(refresh());
+          }
+        },
+        () {
+          if (active && saved && !pending) unawaited(refresh());
+        },
+      );
       return;
     }
     final link = ++_link;
@@ -230,6 +264,8 @@ class Online extends ChangeNotifier {
     int capacity, {
     String code = '',
     String? password,
+    String? kind,
+    int? size,
     Future<bool> Function()? redeem,
   }) async {
     if (!active || pending || saved) return;
@@ -269,11 +305,28 @@ class Online extends ChangeNotifier {
       };
       final data = await reliable(api, path, _token, {
         'password': ?password,
+        'kind': ?kind,
+        'size': ?size,
         'name': name.trim(),
         'capacity': capacity,
         'token': _token,
       });
       if (gen != _epoch) return;
+      if (data['waiting'] is int) {
+        waiting = data['waiting'];
+        waitSize = data['size'];
+        _search?.cancel();
+        _search = Timer(
+          const Duration(seconds: 4),
+          () => enter(operation, name, capacity, kind: kind, size: size),
+        );
+        return;
+      }
+      waiting = 0;
+      if (data['eliminated'] == true) {
+        error = 'Turnamen pekan ini selesai untukmu. Lihat bagan di Rank.';
+        return;
+      }
       if (operation == 'join' && code != data['code']) {
         throw const ApiError(422);
       }
@@ -306,6 +359,7 @@ class Online extends ChangeNotifier {
       }
     } catch (e) {
       if (gen == _epoch) {
+        waiting = 0;
         _fail(e);
         if (e is ApiError && e.status > 0 && e.status < 500) _token = '';
       }
@@ -387,7 +441,18 @@ class Online extends ChangeNotifier {
     ...data,
     'eventId': const Uuid().v4(),
   });
+  Future<void> cancelSearch(String name) async {
+    _search?.cancel();
+    waiting = 0;
+    try {
+      await api.request('cancel', _token, {'name': name});
+    } catch (_) {}
+    if (active) await forget();
+  }
+
   Future<void> forget({bool keepError = false}) async {
+    _search?.cancel();
+    waiting = 0;
     _disconnect();
     _epoch++;
     _sequence++;
@@ -411,6 +476,8 @@ class Online extends ChangeNotifier {
   }
 
   void pause() {
+    _search?.cancel();
+    waiting = 0;
     _disconnect();
     active = false;
     connected = false;

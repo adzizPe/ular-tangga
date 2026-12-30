@@ -36,6 +36,7 @@ class HttpsApi implements Api {
     }
   }
   final String origin;
+  String? account;
   Future<WebSocket> live(String code, String token) async {
     final uri = Uri.parse(
       origin,
@@ -59,6 +60,11 @@ class HttpsApi implements Api {
     Future<Json> fetch() async {
       final req = await _client.openUrl(body == null ? 'GET' : 'POST', url);
       req.followRedirects = false;
+      if (account != null &&
+          body != null &&
+          (!path.startsWith('rooms/') || path.endsWith('/join'))) {
+        req.headers.set('X-Rimba-Account', account!);
+      }
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       req.headers.contentType = ContentType.json;
       if (body != null) req.add(utf8.encode(jsonEncode(body)));
