@@ -1,7 +1,7 @@
 name: ular_tangga
 description: Ular Tangga dari Azurium Digital Studio untuk Android.
 publish_to: none
-version: 9.0.0+9
+version: 9.0.1+10
 
 environment:
   sdk: ^3.10.0
@@ -37,6 +37,7 @@ flutter:
     - assets/audio/sfx/efekpion.mp3
     - assets/audio/sfx/confetti-pop-sound.mp3
     - assets/audio/sfx/click.wav
+    - assets/audio/sfx/spin-tick.wav
     - assets/images/backgrounds/
     - assets/images/mainmenu/
     - assets/images/rimba/

@@ -302,7 +302,7 @@ class _ShopState extends State<Shop> {
         if (page == 0) ...[
           item('card'),
           const Text(
-            'Buat atau gabung room memerlukan 1 Room Card. Dapatkan juga lewat Misi.',
+            'Hanya pembuat room yang memakai 1 Room Card saat permainan dimulai. Teman bisa bergabung gratis.',
             textAlign: TextAlign.center,
           ),
           if (widget.ads.config.origin.isEmpty)

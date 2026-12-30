@@ -9,7 +9,7 @@ import 'package:ular_tangga/game/models/match_state.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'efek diabaikan saat fokus aplikasi hilang, iklan, suara pemain dan senyap',
+    'musik dan efek tetap diputar pelan saat suara aktif, hening saat iklan atau jeda',
     () async {
       final played = <String>[];
       final states = <Map>[];
@@ -53,8 +53,9 @@ void main() {
         ..voice = false
         ..sync()
         ..play('dice');
-      expect(played, ['dice']);
-      expect(states.map((e) => e['music']), [true, false, false, false, true]);
+      expect(played, ['dice', 'efekpion']);
+      expect(states.map((e) => e['voice']), [false, false, false, true, false]);
+      expect(states.map((e) => e['music']), [true, false, false, true, true]);
       expect(Settings(await SharedPreferences.getInstance()).effects, false);
     },
   );

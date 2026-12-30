@@ -7,7 +7,7 @@ class Sound {
   static const channel = MethodChannel('com.games.ulartangga/audio');
   bool game = false;
   bool foreground = true, ad = false, voice = false;
-  bool get audible => foreground && !ad && !voice;
+  bool get audible => foreground && !ad;
   Future<void> _call(String method, Object data) async {
     try {
       await channel.invokeMethod<void>(method, data);
@@ -21,6 +21,7 @@ class Sound {
   void sync() => _call('sync', {
     'music': audible && settings.music,
     'game': game,
+    'voice': audible && voice,
     'effects': audible && settings.effects,
   });
   void play(String effect) {

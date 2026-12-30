@@ -19,6 +19,7 @@ class GameAudio(private val context: Context) {
     private var music = false
     private var playing = false
     private var effects = false
+    private var voice = false
     private var focused = false
     private var requested = false
     private val listener = AudioManager.OnAudioFocusChangeListener { change ->
@@ -33,8 +34,9 @@ class GameAudio(private val context: Context) {
         FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/audio/$name"))
     init {
         pool.setOnLoadCompleteListener { _, id, status -> if (status==0) ready.add(id) }
-        for (name in listOf("dice","efekpion","confetti-pop-sound","click")) {
-            runCatching { asset("sfx/$name." + if (name=="click") "wav" else "mp3").use { samples[name] = pool.load(it,1) } }
+        for (name in listOf("dice","efekpion","confetti-pop-sound","click","spin-tick")) {
+            val ext = if (name == "click" || name == "spin-tick") "wav" else "mp3"
+            runCatching { asset("sfx/$name.$ext").use { samples[name] = pool.load(it,1) } }
         }
         runCatching {
             player.setAudioAttributes(attributes)
@@ -49,17 +51,18 @@ class GameAudio(private val context: Context) {
     private fun update() {
         if (!effects || !focused) pool.autoPause()
         if (!prepared) return
-        val volume = if (playing) 0.24f else menuVolume
+        val volume = if (voice) 0.065f else if (playing) 0.24f else menuVolume
         player.setVolume(volume,volume)
         if (focused && music) {
             if (!player.isPlaying) player.start()
         } else if (player.isPlaying) player.pause()
     }
-    fun sync(bgm: Boolean, sfx: Boolean, game: Boolean = false) {
+    fun sync(bgm: Boolean, sfx: Boolean, game: Boolean = false, voiceChat: Boolean = false) {
+        voice = voiceChat
         playing = game
         music = bgm
         effects = sfx
-        if (!music && !effects) {
+        if (!music && !effects && !voice) {
             if (requested) {
                 if (Build.VERSION.SDK_INT>=26) audio.abandonAudioFocusRequest(focus!!)
                 else audio.abandonAudioFocus(listener)
@@ -76,7 +79,7 @@ class GameAudio(private val context: Context) {
     }
     fun play(name: String) {
         if (!focused || !effects) return
-        val gain = if (playing) 1f else menuVolume
+        val gain = if (voice) 0.22f else if (playing) 1f else menuVolume
         samples[name]?.takeIf { it in ready }?.let { pool.play(it,gain,gain,1,0,1f) }
     }
     fun release() {

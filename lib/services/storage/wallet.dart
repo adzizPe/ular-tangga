@@ -36,7 +36,7 @@ const prizes = [
   'Bingkai Aurora',
   'Emote berkilau',
   '1 Room Card',
-  'Dadu Phoenix permanen',
+  'Dadu Phoenix Gerhana',
   '100 koin',
   'Koin',
 ];
@@ -120,12 +120,17 @@ class Wallet extends ChangeNotifier {
     for (int i = 0; i < missions.length; i++)
       if (progress(i) >= missions[i].$2) i,
   ].length;
-  Future<bool> chest() => _edit((n) {
-    if (this['chest'] >= today || completed < missions.length) return false;
-    n['cards'] = cards + 1;
-    n['chest'] = today;
+  // Pertahankan penanda klaim versi sebelumnya agar bonus tidak masuk dua kali.
+  bool _dailyBonus(Map<String, int> n, int day) {
+    if (n['missionDay'] != day || (n['chest'] ?? 0) >= day) return false;
+    for (final (i, task) in missions.indexed) {
+      if ((n['task$i'] ?? 0) < task.$2) return false;
+    }
+    n['cards'] = (n['cards'] ?? 0) + 1;
+    n['chest'] = day;
     return true;
-  });
+  }
+
   bool get freeSpin => this['spin'] < today;
   bool get bonusSpin => this['adSpin'] < today;
   Future<({int slot, String label})?> spin({required bool bonus}) async {
@@ -237,16 +242,8 @@ class Wallet extends ChangeNotifier {
       n['xp'] = this['xp'] + (won ? 60 : 20);
       n['streak'] = won ? this['streak'] + 1 : 0;
       n['best'] = max(this['best'], n['streak']!);
-      if (won && game.chapter > 0) {
-        final key = 'star${game.chapter}';
-        final stars = game.stars;
-        if (stars > this[key]) {
-          n['coins'] = (n['coins'] ?? 0) + 5 * (stars - this[key]);
-          n[key] = stars;
-        }
-        if (game.chapter == 7) n['j1'] = 1;
-      }
     }
+    _dailyBonus(n, day);
     return true;
   });
   Future<void> _queue = Future.value();
@@ -317,7 +314,8 @@ class Wallet extends ChangeNotifier {
   bool get claimedGift => this['giftDay'] >= _day(DateTime.now());
   Future<bool> dailyCoins(DateTime now) => _edit((n) {
     final day = _day(now);
-    if (this['coinDay'] >= day) return false;
+    final migrated = _dailyBonus(n, day);
+    if (this['coinDay'] >= day) return migrated;
     n['coinDay'] = day;
     n['coins'] = coins + 5;
     return true;

@@ -141,7 +141,7 @@ void main() {
       final ads = Ads(Sound(settings), await Config.read())..menu = true;
       addTearDown(ads.dispose);
       ads.consent();
-      expect(settings.adult, isNull);
+      expect(settings.db.containsKey('adult'), isFalse);
       await Future<void>.delayed(Duration.zero);
       expect(consent.requests, 1);
       expect(consent.checks, 1);

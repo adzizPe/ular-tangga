@@ -10,6 +10,7 @@ import 'attendance_panel.dart';
 import 'shop.dart';
 import 'rimba_art.dart';
 import 'journey.dart';
+import 'collection.dart';
 import 'rewards.dart';
 import '../../widgets/rimba.dart';
 import '../settings/preferences.dart';
@@ -130,12 +131,7 @@ class _MenuState extends State<Menu> {
     }
   }
 
-  Future<void> _mode(
-    Mode mode, {
-    bool resume = false,
-    int chapter = 0,
-    bool cup = false,
-  }) async {
+  Future<void> _mode(Mode mode, {bool resume = false, bool cup = false}) async {
     try {
       final skin = s.wallet.dice;
       if (!widget.textures.readyFor(skin)) {
@@ -163,13 +159,7 @@ class _MenuState extends State<Menu> {
     }
     final saved = s.load(mode);
     MatchState? state;
-    if (chapter > 0) {
-      state = MatchState.start(
-        chapter >= 5 ? 3 : 2,
-        variant: adventures[chapter - 1],
-        chapter: chapter,
-      );
-    } else if (resume && saved != null) {
+    if (resume && saved != null) {
       state = saved;
     } else {
       int count = saved?.positions.length ?? 2;
@@ -357,28 +347,6 @@ class _MenuState extends State<Menu> {
   );
 
   void _panel(Widget panel) => _open(() => dialog(context, panel));
-  void _map() => _open(() async {
-    final chapter = await dialog<int>(context, Expedition(s.wallet));
-    if (chapter != null && mounted) {
-      final saved = s.load(Mode.cpu);
-      if (saved?.chapter == chapter && saved?.winner == null) {
-        await _mode(Mode.cpu, resume: true);
-        return;
-      }
-      if (saved != null &&
-          saved.rolls > 0 &&
-          saved.winner == null &&
-          !await confirm(
-            context,
-            'Mulai ekspedisi?',
-            'Permainan komputer yang tersimpan akan diganti.',
-            'Mulai',
-          )) {
-        return;
-      }
-      if (mounted) await _mode(Mode.cpu, chapter: chapter);
-    }
-  });
   Widget _head() {
     final w = s.wallet;
     Widget currency(Widget icon, int count) => Expanded(
@@ -544,11 +512,9 @@ class _MenuState extends State<Menu> {
                             ),
                             const SizedBox(height: 6),
                             Expanded(
-                              child: medallion(
+                              child: upcoming(
                                 'Rank',
-                                29,
-                                636,
-                                () => _panel(RankPanel(w)),
+                                medal: medallion('Rank', 29, 636, null),
                               ),
                             ),
                           ],
@@ -587,7 +553,6 @@ class _MenuState extends State<Menu> {
                                 688,
                                 636,
                                 () => _panel(DailyTasks(ads)),
-                                ping: w.completed == 5 && w['chest'] < w.today,
                               ),
                             ),
                           ],
@@ -658,31 +623,7 @@ class _MenuState extends State<Menu> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Expanded(
-                  flex: 19,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: jewel(
-                          'Turnamen',
-                          Icons.emoji_events,
-                          () => _open(() => _mode(Mode.online, cup: true)),
-                          color: const Color(0xff671c69),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: jewel(
-                          'Ekspedisi',
-                          Icons.map_rounded,
-                          _map,
-                          color: const Color(0xff854321),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                Expanded(flex: 14, child: upcoming('Turnamen')),
                 const SizedBox(height: 9),
                 Expanded(
                   flex: 27,

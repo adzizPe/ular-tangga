@@ -1,22 +1,26 @@
-"""Kemasan HTML lokal dari render tes Flutter 9.0.0, tanpa permintaan jaringan."""
+"""Kemasan HTML lokal dari render tes Flutter, tanpa permintaan jaringan."""
 import base64
 import html
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+version = next(line.split()[1].split("+")[0] for line in
+               (root / "pubspec.yaml").read_text(encoding="utf8").splitlines()
+               if line.startswith("version:"))
 shots = root / ".work/shots"
 reference = root / "docs/konsep-rimba-809"
-out = root / "play-store/pratinjau-9.0.0.html"
+out = root / f"play-store/pratinjau-{version}.html"
 groups = [
     ("Menu & progres", [
         ("lama", "Menu 8.0.8", "Tampilan sebelum pembaruan."),
-        ("menu", "Menu 9.0.0", "Profil dan saldo di atas. Buka Ekspedisi dari samping Turnamen."),
+        ("menu", f"Menu {version}", "Profil dan saldo di atas. Rank dan Turnamen masih menyusul."),
         ("profil", "Profil pemain", "Ubah nama dan avatar. Menang memberi 60 EXP, kalah memberi 20 EXP."),
         ("spin", "Spin harian", "Satu putaran gratis setiap hari dan satu bonus opsional lewat video."),
         ("hasil", "Hasil putaran", "Contoh hasil acak pada perangkat uji."),
-        ("harian", "Misi harian", "Selesaikan lima misi untuk membuka peti berisi satu Room Card."),
+        ("harian", "Misi harian", "Bonus masuk otomatis setelah kelima misi selesai."),
         ("koleksi", "Koleksi", "Pasang kosmetik, pilih latar atau ganti dadu."),
-        ("peta", "Ekspedisi Rimba", "Tujuh bab. Gulir peta di game untuk melihat syarat dan tombol mulai."),
+        ("gabung-suara", "Gabung suara", "Tersedia di Room Teman setelah izin diberikan."),
     ]),
     ("Mode permainan", [
         ("mode", "Pilihan mode", "Ketuk Klasik di bawah jumlah pemain untuk mengganti aturan."),
@@ -28,28 +32,69 @@ groups = [
         ("team", "Tim 2 vs 2", "Satu rekan melewati garis finis, seluruh tim menang."),
     ]),
     ("Arena", [
-        ("online", "Cari Lawan", "Gratis tanpa kode. Gambar ini diambil saat server belum tersambung."),
-        ("piala", "Turnamen mingguan", "Pilih 8, 16 atau 32 peserta. Pertandingan dimulai setelah bagan penuh."),
+        ("arena-publik", "Cari Lawan", "Gratis tanpa kode. Pilih Cari Lawan atau Tim 2 vs 2."),
+        ("arena-teman", "Room Teman", "Buat atau gabung ke room dengan kode dan sandi."),
     ]),
 ]
+# python tool/preview_rimba.py --pembaruan menghasilkan galeri uji terpisah.
+latest = "--pembaruan" in sys.argv
+if latest:
+    out = root / "build/pratinjau-pembaruan.html"
+    out.parent.mkdir(exist_ok=True)
+    groups = [
+     ("Hadiah dan menu utama", [
+      ("rimba-menu", "Menu utama", "Rank dan Turnamen bertanda Menyusul."),
+      ("rimba-spin", "Spin harian", "Putar roda untuk mendapatkan hadiah."),
+      ("rimba-hasil", "Selamat!", "Hasil putaran muncul di tengah layar."),
+      ("rimba-harian", "Misi harian", "Bonus satu Room Card masuk otomatis setelah kelima misi selesai."),
+     ]),
+     ("Main Online", [
+      ("arena-publik", "Arena", "Temukan lawan secara otomatis atau bermain Tim 2 vs 2."),
+      ("arena-teman", "Room Teman", "Buat room dengan kode atau gabung ke room teman."),
+      ("online-empat", "Empat pemain", "Gunakan ikon rumah untuk melihat kode room dan pilihan keluar."),
+      ("konfirmasi-room", "Konfirmasi keluar", "Jika satu pemain keluar saat bermain, pertandingan berhenti untuk semua pemain."),
+     ]),
+     ("Obrolan suara", [
+      ("gabung-suara", "Gabung suara", "Setiap pemain memilih Gabung dan memberi izin mikrofon."),
+      ("mic-aktif", "Mikrofon aktif", "Kontrol suara tersedia di bawah kartu pemain. Musik dan efek permainan mengecil."),
+      ("mic-bisu", "Mikrofon dan speaker dibisukan", "Suara pemain dan mikrofon bisa dimatikan secara terpisah."),
+      ("pengaturan", "Izin suara", "Orang tua dapat mengatur izin obrolan di perangkat ini."),
+     ]),
+     ("Koleksi", [
+      ("koleksi-dadu", "Dadu", "Periksa keenam sisi sebelum membeli."),
+      ("koleksi-beli", "Konfirmasi pembelian", "Cek harga dan sisa koin sebelum membeli dan memakai item."),
+      ("koleksi-Latar", "Latar", "Lihat tampilan setiap latar permainan."),
+      ("koleksi-profil", "Profil", "Pilih bingkai atau gelar pemain."),
+      ("koleksi-Efek", "Efek", "Pilih efek untuk dipakai dalam permainan."),
+     ]),
+     ("Pilihan mode lokal", [
+      ("rimba-mode", "Vs Komputer", "Pilih jumlah pemain dan mode permainan."),
+      ("rimba-twin", "Dadu Kembar", "Contoh mode dengan dua dadu. Pilih satu hasil lemparan."),
+      ("rimba-blitz", "Blitz", "Contoh mode dengan papan singkat berisi 36 petak."),
+      ("rimba-power", "Power Up", "Contoh mode dengan satu kemampuan khusus untuk setiap karakter."),
+     ]),
+    ]
+
 parts = []
 for section, cards in groups:
     parts.append(f'<section><h2>{section}</h2><div class="grid">')
     for key, title, text in cards:
         path = reference/"menu-lama.png" if key=="lama" else shots/f"rimba-{key}.png"
+        if latest or key in {"gabung-suara", "arena-teman", "arena-publik"}:
+            path = shots/f"{key}.png"
         src = "data:image/png;base64,"+base64.b64encode(path.read_bytes()).decode()
         parts.append(f'<button class="card"><img loading="lazy" alt="{html.escape(title)}" src="{src}"><b>{html.escape(title)}</b><span>{html.escape(text)}</span></button>')
     parts.append("</div></section>")
 out.write_text("""<!DOCTYPE html><html lang="id"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ular Tangga 9.0.0 • Galeri Rimba</title>
+<title>Ular Tangga """+version+""" • Galeri Rimba</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1210px;padding:28px 5vw;color:#fef3d4;background:radial-gradient(ellipse at 0 0,#125645,transparent 55%),#041f1c;font:16px/1.55 system-ui}h1,h2{font-family:Georgia,serif;margin:12px 0;color:#ffd779;line-height:1.1}h1{font-size:clamp(38px,8vw,82px);letter-spacing:-.05em}small{letter-spacing:.18em;color:#8ce1bd}h2{margin-top:2em;font-size:32px}p{max-width:700px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:22px}
+*{box-sizing:border-box}body{margin:auto;max-width:1210px;padding:28px 5vw;color:#fef3d4;background:radial-gradient(ellipse at 0 0,#125645,transparent 55%),#041f1c;font:16px/1.55 system-ui}h1,h2{font-family:Georgia,serif;margin:12px 0;color:#ffd779;line-height:1.1}h1{font-size:clamp(38px,8vw,82px);letter-spacing:-.05em}small{letter-spacing:.18em;color:#8ce1bd}h2{margin-top:2em;font-size:32px}p{max-width:700px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:22px}
 button{background:none;color:inherit;cursor:pointer;border:none;font:inherit}.card{padding:0;text-align:left;align-self:start;max-width:345px}.card img{display:block;width:100%;border-radius:17px;outline:1px solid #b2f6d946;margin:12px 0}.card:hover img,.card:focus-visible img{outline:2px solid #ffd779}b{font-size:18px}span{display:block;color:#b9d8ca;font-size:14px}dialog{padding:0;background:#062a25;color:#fff4d2;border:1px solid #dfa649;border-radius:18px;width:min(95vw,590px);text-align:center}dialog::backdrop{background:#011411ec}dialog img{max-height:71dvh;max-width:100%;border-radius:12px}dialog div{display:flex;justify-content:space-between;padding:10px}dialog button{border:1px solid #8ce1bd66;padding:7px 14px;border-radius:22px}dialog p{font-size:14px;margin:8px 20px 17px}footer{color:#8ce1bd;margin-top:4em}
-</style><small>AZURIUM DIGITAL STUDIO</small><h1>Ular Tangga 9.0.0</h1>
-<p>Ketuk gambar untuk memperbesar. Galeri ini memuat tampilan aplikasi dari uji Flutter dan menu sebelumnya sebagai pembanding. Angka dan hadiah berasal dari data uji lokal. Arena menunggu pemasangan VPS.</p>
+</style><small>AZURIUM DIGITAL STUDIO</small><h1>Ular Tangga """+version+"""</h1>
+<p>Ketuk gambar untuk memperbesar. Gambar berasal dari beberapa sesi uji Flutter. Saldo, hasil, dan pemain memakai data simulasi. Gunakan panah untuk berpindah gambar.</p>
 """+"".join(parts)+"""
-<footer>Terpasang di galeri lokal • Tidak perlu menginstal aplikasi</footer>
+<footer>Pratinjau offline • Tidak perlu menginstal aplikasi</footer>
 <dialog><div><button id="prev">←</button><button id="close">Tutup</button><button id="next">→</button></div><img alt=""><p></p></dialog>
 <script>
 const cards=Array.from(document.querySelectorAll('.card')),box=document.querySelector('dialog')

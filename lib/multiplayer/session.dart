@@ -237,11 +237,14 @@ class Online extends ChangeNotifier {
     room = next;
     connected = true;
     error = '';
-    if (next.owner && (next.status == 'playing' || next.status == 'finished')) {
+    // Sesi dapat dipulihkan sesudah pemain lain sudah menutup pertandingan.
+    // Hanya room yang benar-benar pernah mulai memiliki data permainan.
+    if (next.owner && !next.public && next.game != null) {
       unawaited(_bill());
     }
     final game = next.game, prev = old?.game;
     if (animate &&
+        next.status != 'closed' &&
         old?.status == 'playing' &&
         prev != null &&
         game != null &&
@@ -324,7 +327,7 @@ class Online extends ChangeNotifier {
       }
       waiting = 0;
       if (data['eliminated'] == true) {
-        error = 'Turnamen pekan ini selesai untukmu. Lihat bagan di Rank.';
+        error = 'Turnamen pekan ini selesai untukmu.';
         return;
       }
       if (operation == 'join' && code != data['code']) {
@@ -411,7 +414,8 @@ class Online extends ChangeNotifier {
         'actionId': const Uuid().v4(),
         if (action == 'ready') 'ready': !current.me.ready,
       });
-      if (gen != _epoch) return false;
+      // Sinyal penutupan lewat WebSocket bisa mendahului balasan HTTPS.
+      if (gen != _epoch) return action == 'leave' && !saved;
       if (action == 'leave') {
         await forget();
         return true;
@@ -420,7 +424,14 @@ class Online extends ChangeNotifier {
       if (!active) connected = false;
       return true;
     } catch (e) {
-      if (gen == _epoch) _fail(e);
+      if (gen != _epoch) return action == 'leave' && !saved;
+      if (action == 'leave' &&
+          e is ApiError &&
+          (e.status == 403 || e.status == 404)) {
+        await forget();
+        return true;
+      }
+      _fail(e);
       return false;
     } finally {
       if (gen == _epoch) {

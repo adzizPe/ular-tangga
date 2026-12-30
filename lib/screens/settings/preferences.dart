@@ -1,51 +1,35 @@
 import 'package:flutter/services.dart';
 import '../../services/storage/wallet.dart';
+import '../../services/audio/sound.dart';
 import 'package:flutter/material.dart';
 import '../../ads/ads.dart';
 import '../main_menu/shop.dart';
 import '../../core/assets/art.dart';
 import '../../widgets/rimba.dart';
 
-Future<void> ageScreen(BuildContext context, Ads ads) async {
-  String entered = '';
-  final result = await dialog<bool>(
-    context,
-    Builder(
-      builder: (ctx) {
-        return Panel('Akses suara', [
-          const Text(
-            'Berapa usia Anda? Kami hanya menyimpan kelompok usia di perangkat untuk membatasi akses mikrofon.',
-            textAlign: TextAlign.center,
-          ),
-          gap,
-          TextField(
-            onChanged: (value) => entered = value,
-            decoration: const InputDecoration(
-              labelText: 'Usia dalam tahun',
-              border: OutlineInputBorder(),
-            ),
-            keyboardType: TextInputType.number,
-            maxLength: 3,
-          ),
-          GameButton('Lanjutkan', () {
-            final age = int.tryParse(entered);
-            if (age != null && age >= 0 && age <= 120) {
-              Navigator.pop(ctx, age >= 18);
-            }
-          }),
-          gap,
-          GameButton(
-            'Lewati',
-            () => Navigator.pop(ctx, false),
-            skin: 'tombol-sekunder',
-          ),
-        ]);
-      },
-    ),
-  );
-  if (result != null) {
-    await ads.sound.settings.change('adult', result);
+Future<bool> approveRoomVoice(BuildContext context, Ads ads) async {
+  final settings = ads.sound.settings;
+  if (settings.roomVoice) return true;
+  try {
+    final ok = await Sound.channel.invokeMethod<bool>('approveVoice');
+    if (!context.mounted || ok != true) return false;
+    await settings.change('roomVoice', true);
+    return true;
+  } on PlatformException catch (e) {
+    if (context.mounted) {
+      notice(
+        context,
+        e.code == 'NO_LOCK'
+            ? 'Atur kunci layar Android untuk mengizinkan obrolan suara.'
+            : 'Android belum bisa memverifikasi izin suara.',
+      );
+    }
+  } on MissingPluginException {
+    if (context.mounted) {
+      notice(context, 'Verifikasi perangkat tidak tersedia.');
+    }
   }
+  return false;
 }
 
 Future<void> help(BuildContext context, {Ads? ads}) => dialog(
@@ -201,13 +185,20 @@ class Preferences extends StatelessWidget {
         for (final (name, key, value) in [
           ('Musik latar', 'music', s.music),
           ('Efek suara', 'effects', s.effects),
+          ('Izin suara Room Teman', 'roomVoice', s.roomVoice),
         ])
           Semantics(
             toggled: value,
             child: Press(
               enabled: true,
               child: TextButton(
-                onPressed: () => s.change(key, !value),
+                onPressed: () async {
+                  if (key == 'roomVoice' && !value) {
+                    await approveRoomVoice(ctx, ads);
+                  } else {
+                    await s.change(key, !value);
+                  }
+                },
                 child: SizedBox(
                   height: 48,
                   child: Row(

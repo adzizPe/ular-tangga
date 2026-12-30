@@ -22,57 +22,31 @@ enum Variant {
   final String label, info;
 }
 
-const chapters = [
-  'Hutan Tropis',
-  'Kuil Kuno',
-  'Gunung Berapi',
-  'Kerajaan Es',
-  'Laut Kraken',
-  'Istana Phoenix',
-  'Gerhana Abadi',
-];
-const adventures = [
-  Variant.classic,
-  Variant.twin,
-  Variant.survival,
-  Variant.blitz,
-  Variant.chaos,
-  Variant.power,
-  Variant.survival,
-];
 const abilities = [
   'Lewati lawan',
   'Lempar ulang',
   'Perisai ular',
   'Tukar posisi',
 ];
-Map<int, int> links(Variant mode, int chapter, int rolls) {
+Map<int, int> links(Variant mode, int rolls) {
   if (mode == Variant.blitz) {
     return {3: 15, 8: 20, 18: 30, 14: 1, 26: 13, 34: 21};
   }
-  if (chapter == 0 && mode != Variant.survival) return jumps;
+  if (mode != Variant.survival) return jumps;
   final map = {...jumps};
-  if (chapter != 0) {
-    map.remove(4);
-    map[4 + chapter] = 24 + chapter;
-    map.remove(79);
-    map[78 - chapter] = 40 + chapter;
-  }
-  if (mode == Variant.survival) {
-    for (final cell in const [
-      12,
-      29,
-      55,
-      84,
-      19,
-      93,
-      48,
-      67,
-      32,
-      96,
-    ].take(1 + rolls ~/ 8 + (chapter == 7 ? 3 : 0))) {
-      map[cell] = cell - 4;
-    }
+  for (final cell in const [
+    12,
+    29,
+    55,
+    84,
+    19,
+    93,
+    48,
+    67,
+    32,
+    96,
+  ].take(1 + rolls ~/ 8)) {
+    map[cell] = cell - 4;
   }
   return map;
 }
@@ -122,14 +96,11 @@ class MatchState {
     this.rolls = 0,
     this.last,
     this.variant = Variant.classic,
-    this.chapter = 0,
     this.used = 0,
     this.power,
   }) : positions = List.unmodifiable(squares) {
     final count = positions.length;
-    if (chapter < 0 ||
-        chapter > 7 ||
-        used < 0 ||
+    if (used < 0 ||
         used > 15 ||
         power != null && (power! < 0 || power! > 3) ||
         variant == Variant.team && count != 4 ||
@@ -145,26 +116,17 @@ class MatchState {
       throw const FormatException('Papan tidak valid');
     }
   }
-  factory MatchState.start(
-    int count, {
-    Variant variant = Variant.classic,
-    int chapter = 0,
-  }) => MatchState(
-    List.filled(RangeError.checkValueInInterval(count, 2, 4), 0),
-    variant: variant,
-    chapter: chapter,
-  );
+  factory MatchState.start(int count, {Variant variant = Variant.classic}) =>
+      MatchState(
+        List.filled(RangeError.checkValueInInterval(count, 2, 4), 0),
+        variant: variant,
+      );
   final Variant variant;
-  final int chapter, used;
+  final int used;
   final int? power;
   int get limit => variant == Variant.blitz ? 36 : 100;
-  int get stars => rolls <= positions.length * (limit == 36 ? 11 : 28)
-      ? 3
-      : rolls <= positions.length * (limit == 36 ? 17 : 42)
-      ? 2
-      : 1;
   bool get available => variant == Variant.power && used & (1 << turn) == 0;
-  Map<int, int> get board => links(variant, chapter, rolls);
+  Map<int, int> get board => links(variant, rolls);
   final List<int> positions;
   final int turn, rolls;
   final int? winner;
@@ -204,7 +166,6 @@ class MatchState {
     return MatchState(
       next,
       variant: variant,
-      chapter: chapter,
       used: ability == null ? used : used | (1 << turn),
       power: ability,
       turn: move.to == limit || die == 6
@@ -219,7 +180,6 @@ class MatchState {
   Json toJson() => {
     'version': 1,
     if (variant != Variant.classic) 'variant': variant.name,
-    if (chapter != 0) 'chapter': chapter,
     if (used > 0) 'used': used,
     'power': ?power,
     'positions': positions,
@@ -234,7 +194,8 @@ class MatchState {
       if (data['version'] != 1 || !data.containsKey('winner')) return null;
       final l = data['last'] as Json?;
       final variant = Variant.values.byName(data['variant'] ?? 'classic');
-      final int chapter = data['chapter'] ?? 0;
+      // Simpanan dari papan bab lama tidak cocok dengan aturan papan biasa.
+      if ((data['chapter'] ?? 0) != 0) return null;
       final move = l == null
           ? null
           : Move(
@@ -242,13 +203,12 @@ class MatchState {
               l['from'],
               l['die'],
               limit: variant == Variant.blitz ? 36 : 100,
-              board: links(variant, chapter, data['rolls'] - 1),
+              board: links(variant, data['rolls'] - 1),
               shield: data['power'] == 2,
             );
       final result = MatchState(
         List<int>.from(data['positions']),
         variant: variant,
-        chapter: chapter,
         used: data['used'] ?? 0,
         power: data['power'],
         turn: data['turn'],

@@ -1,3 +1,3 @@
 <id-ID>
-Jelajahi tujuh bab Ekspedisi Rimba, kumpulkan bintang dan naikkan level profil. Putar roda gratis setiap hari, selesaikan misi dan pilih kosmetik di Koleksi. Coba Blitz, Chaos, Survival, Dadu Kembar, Power Up dan Tim 2 vs 2. Mode Klasik tetap aman saat pion bertemu.
+Obrolan suara di Room Teman kini tanpa formulir usia. Musik dan efek game mengecil saat kamu mengobrol. Orang tua bisa mengatur izin suara di Pengaturan. Menu utama lebih ringkas dan Ekspedisi telah dihapus.
 </id-ID>

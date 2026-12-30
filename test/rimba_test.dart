@@ -41,39 +41,37 @@ void main() {
       expect(() => state.roll(4, ability: 1), throwsStateError);
     },
   );
-  test('tujuh bab dapat ditamatkan dan dipulihkan setelah setiap langkah', () {
-    for (int i = 0; i < chapters.length; i++) {
-      var game = MatchState.start(2, variant: adventures[i], chapter: i + 1);
-      int seed = 51;
-      while (game.winner == null && game.rolls < 3000) {
-        seed = (seed * 48271) % 2147483647;
-        game = MatchState.restore(game.roll(seed % 6 + 1).toJson())!;
+  test('simpanan bab lama diabaikan dan mode biasa tetap bisa dilanjutkan', () {
+    for (final variant in Variant.values) {
+      final game = MatchState.start(4, variant: variant).roll(3);
+      expect(MatchState.restore(game.toJson())?.toJson(), game.toJson());
+      expect(MatchState.restore({...game.toJson(), 'chapter': 1}), isNull);
+    }
+  });
+  test(
+    'Bonus lima misi otomatis sekali dan profil tahan pemuatan ulang',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await SharedPreferences.getInstance(), w = Wallet(db);
+      await w.rename('Adzan', 1);
+      Future<bool> write(MatchState g, String receipt) =>
+          w.record(g, self: 0, online: true, friend: true, receipt: receipt);
+      final win = MatchState([94, 25]).roll(6);
+      for (int i = 0; i < 5; i++) {
+        expect(await write(win, 'game$i'), isTrue);
+        expect(await write(win, 'game$i'), isFalse);
+        await write(MatchState([0, 5]).roll(4), 'ladder$i');
       }
-      expect(game.winner, isNotNull);
-      expect(game.chapter, i + 1);
-    }
-  });
-  test('XP, hadiah bab, misi, peti dan profil tahan pemuatan ulang', () async {
-    SharedPreferences.setMockInitialValues({});
-    final db = await SharedPreferences.getInstance(), w = Wallet(db);
-    await w.rename('Adzan', 1);
-    Future<bool> write(MatchState g, String receipt) =>
-        w.record(g, self: 0, online: true, friend: true, receipt: receipt);
-    final win = MatchState([94, 25], chapter: 1).roll(6);
-    for (int i = 0; i < 5; i++) {
-      expect(await write(win, 'game$i'), isTrue);
-      expect(await write(win, 'game$i'), isFalse);
-      await write(MatchState([0, 5]).roll(4), 'ladder$i');
-    }
-    expect(w.level, 2);
-    expect(w.completed, 5);
-    expect(w.coins, 60);
-    expect(await w.chest(), isTrue);
-    expect(await w.chest(), isFalse);
-    expect(Wallet(db).cards, 1);
-    expect(Wallet(db).nickname, 'Adzan');
-    expect(Wallet(db)['star1'], 3);
-  });
+      expect(w.level, 2);
+      expect(w.completed, 5);
+      expect(w.coins, 45);
+      expect(w.cards, 1);
+      await w.dailyCoins(DateTime.now());
+      await write(win, 'game6');
+      expect(Wallet(db).cards, 1);
+      expect(Wallet(db).nickname, 'Adzan');
+    },
+  );
   test('spin ganda dan klaim hadiah turnamen dibatasi', () async {
     SharedPreferences.setMockInitialValues({});
     final w = Wallet(await SharedPreferences.getInstance());

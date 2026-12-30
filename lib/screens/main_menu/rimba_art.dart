@@ -145,19 +145,99 @@ Widget portrait(Wallet wallet, double size) => SizedBox.square(
   ),
 );
 
-Widget touch(String title, VoidCallback action, Widget child) => Semantics(
+Widget upcoming(String title, {Widget? medal}) => Semantics(
+  label: '$title, Menyusul',
+  enabled: false,
   button: true,
-  label: title,
   excludeSemantics: true,
-  onTap: action,
-  child: Press(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: action,
-      child: child,
-    ),
+  child: LayoutBuilder(
+    builder: (_, bounds) {
+      final compact = bounds.maxHeight < 50 || bounds.maxWidth > 230;
+      final badge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: const Color(0xffffd680),
+          border: Border.all(color: const Color(0xff65380a)),
+        ),
+        child: Text(
+          'Menyusul',
+          style: titleStyle.copyWith(
+            fontSize: 12,
+            color: const Color(0xff442a15),
+          ),
+        ),
+      );
+      if (medal != null) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Opacity(opacity: .54, child: IgnorePointer(child: medal)),
+            Align(
+              alignment: const Alignment(0, -.14),
+              child: FractionallySizedBox(
+                heightFactor: .34,
+                child: FittedBox(fit: BoxFit.scaleDown, child: badge),
+              ),
+            ),
+          ],
+        );
+      }
+      final heading = Opacity(
+        opacity: .63,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.emoji_events, color: gold, size: 22),
+            const SizedBox(width: 5),
+            Text(title, style: numberStyle),
+          ],
+        ),
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Opacity(
+            opacity: .58,
+            child: trim(
+              const SizedBox.expand(),
+              radius: 38,
+              tint: const Color(0xff671c69),
+              outline: 3,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 9),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: compact
+                  ? Row(children: [heading, const SizedBox(width: 8), badge])
+                  : Column(
+                      children: [heading, const SizedBox(height: 2), badge],
+                    ),
+            ),
+          ),
+        ],
+      );
+    },
   ),
 );
+
+Widget touch(String title, VoidCallback? action, Widget child) => action == null
+    ? child
+    : Semantics(
+        button: true,
+        label: title,
+        excludeSemantics: true,
+        onTap: action,
+        child: Press(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: action,
+            child: child,
+          ),
+        ),
+      );
 
 Widget jewel(
   String title,
@@ -202,7 +282,7 @@ Widget medallion(
   String title,
   int x,
   int y,
-  VoidCallback onTap, {
+  VoidCallback? onTap, {
   bool ping = false,
 }) => touch(
   title,

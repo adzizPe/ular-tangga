@@ -462,11 +462,7 @@ class _GameState extends State<Game>
     _cancel();
     setState(() {
       _recorded = null;
-      game = MatchState.start(
-        game.positions.length,
-        variant: game.variant,
-        chapter: game.chapter,
-      );
+      game = MatchState.start(game.positions.length, variant: game.variant);
       remaining = turnSeconds;
       faces.fillRange(0, 4, 1);
       leaving = false;
@@ -479,11 +475,13 @@ class _GameState extends State<Game>
 
   void _home() {
     if (leaving || ads.policy.showing) return;
-    social?.stop();
-    online?.pause();
+    if (online != null) {
+      unawaited(_leaveGame());
+      return;
+    }
     _cancel();
     leaving = true;
-    if (online == null && game.rolls > 0 && game.winner == null) {
+    if (game.rolls > 0 && game.winner == null) {
       ads.policy.action();
       ads.proceed(
         localResult: true,
@@ -499,12 +497,6 @@ class _GameState extends State<Game>
   void _result(bool again) {
     if (leaving) return;
     if (online != null) {
-      if (online!.room!.public) {
-        final session = online!;
-        _home();
-        unawaited(session.forget());
-        return;
-      }
       if (again) {
         online!.act('rematch');
       } else {
@@ -570,60 +562,107 @@ class _GameState extends State<Game>
     }
   }
 
+  bool _requestingVoice = false;
   Future<void> _voice() async {
-    if (settings.adult == null) await ageScreen(context, ads);
-    if (!mounted) return;
-    setState(() {});
-    if (settings.adult != true) {
-      notice(context, 'Fitur suara hanya untuk pemain dewasa.');
-      return;
-    }
     final s = social!;
     if (s.speaking) {
       s.toggleMic();
       return;
     }
-    if (await confirm(
-          context,
-          'Gabung suara?',
-          'Pemain lain di ruang ini bisa mendengar Anda. Jangan sebutkan data pribadi. Izin mikrofon diperlukan.',
-          'Gabung',
-        ) &&
-        mounted) {
+    if (_requestingVoice || s.joining || leaving) return;
+    _requestingVoice = true;
+    try {
+      final permission = settings.roomVoice
+          ? 'Izinkan mikrofon untuk mulai bicara.'
+          : 'Minta orang tua mengizinkan suara sekali lewat kunci layar HP.';
+      final ok = await confirm(
+        context,
+        'Gabung suara?',
+        'Teman yang ikut obrolan bisa mendengarmu. Jangan bagikan alamat, nomor HP, atau sandi.\n\n$permission',
+        'Gabung',
+      );
+      if (!mounted ||
+          !ok ||
+          !await approveRoomVoice(context, ads) ||
+          !mounted) {
+        return;
+      }
+      // Android bisa mengembalikan hasil verifikasi sebelum aplikasi aktif lagi.
+      for (var i = 0; i < 50 && (!foreground || !online!.connected); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (!mounted) return;
+      }
+      if (!settings.roomVoice ||
+          !foreground ||
+          leaving ||
+          game.winner != null) {
+        return;
+      }
+      if (!online!.connected) {
+        notice(context, 'Room belum tersambung. Coba lagi setelah terhubung.');
+        return;
+      }
       await s.join();
+    } finally {
+      _requestingVoice = false;
     }
   }
 
-  Future<void> _room() async {
-    final o = online!, r = o.room!;
-    final leave = await dialog<bool>(
+  Future<void> _leaveGame() async {
+    final o = online!, room = o.room;
+    if (room == null || dialogOpen || leaving) return;
+    final route = ModalRoute.of(context)!;
+    dialogOpen = true;
+    final confirmed = await dialog<bool>(
       context,
       Builder(
-        builder: (ctx) => Panel(r.public ? 'Arena Rimba' : 'Ruang ${r.code}', [
-          for (final p in r.members)
-            Text('${p.name} • ${p.connected ? 'Online' : 'Terputus'}'),
+        builder: (ctx) => Panel('Yakin ingin keluar?', [
+          if (!room.public)
+            label('Kode room  ${room.code}', style: numberStyle),
+          gap,
+          Text(
+            room.status == 'finished'
+                ? room.public
+                      ? 'Kembali ke menu utama?'
+                      : 'Room ini akan ditutup untuk semua pemain.'
+                : 'Jika kamu keluar, permainan berhenti untuk semua pemain.',
+            textAlign: TextAlign.center,
+          ),
+          if (!room.public && room.owner) ...[
+            gap,
+            const Text(
+              'Room Card yang sudah dipakai tidak dikembalikan.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: gold),
+            ),
+          ],
+          gap,
+          GameButton('Kembali', () => Navigator.pop(ctx, false)),
           gap,
           GameButton(
             'Keluar ruang',
             () => Navigator.pop(ctx, true),
             skin: 'tombol-peringatan',
           ),
-          gap,
-          GameButton('Kembali', () => Navigator.pop(ctx, false)),
         ]),
       ),
     );
-    if (mounted &&
-        leave == true &&
-        await confirm(
-          context,
-          'Keluar ruang?',
-          'Anda akan meninggalkan pertandingan.',
-          'Keluar',
-        ) &&
-        mounted) {
-      social!.stop();
-      await o.act('leave');
+    if (!mounted) return;
+    dialogOpen = false;
+    if (confirmed != true || room.code != o.room?.code) return;
+    if (!o.can('leave')) {
+      notice(context, 'Tunggu hingga tersambung, lalu coba keluar lagi.');
+      unawaited(o.refresh());
+      return;
+    }
+    setState(() => leaving = true);
+    final left = await o.act('leave');
+    if (left && route.isCurrent) {
+      route.navigator?.pop();
+    } else if (mounted && !left) {
+      setState(() => leaving = false);
+      _schedule();
+      notice(context, 'Gagal keluar. Periksa koneksi dan coba lagi.');
     }
   }
 
@@ -729,9 +768,6 @@ class _GameState extends State<Game>
       const Icon(Icons.home_rounded, size: 29),
       _home,
     );
-    final room = online != null
-        ? toolButton('Ruang online', const Icon(Icons.public), _room)
-        : null;
     final settings = toolButton(
       'Pengaturan',
       art('icons/tombol-pengaturan', width: 41),
@@ -750,11 +786,7 @@ class _GameState extends State<Game>
         child: label(
           online != null && !online!.connected
               ? 'Menyambungkan kembali…'
-              : '${game.chapter > 0
-                    ? '${chapters[game.chapter - 1]} • '
-                    : game.variant != Variant.classic && !teams
-                    ? '${game.variant.label} • '
-                    : ''}Giliran ${name(active)}',
+              : '${game.variant != Variant.classic && !teams ? '${game.variant.label} • ' : ''}Giliran ${name(active)}',
           style: strong.copyWith(fontSize: 17),
         ),
       ),
@@ -766,7 +798,7 @@ class _GameState extends State<Game>
           status,
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [home, ?room, settings],
+            children: [home, settings],
           ),
         ],
       );
@@ -776,7 +808,6 @@ class _GameState extends State<Game>
       child: Row(
         children: [
           home,
-          ?room,
           Expanded(child: status),
           settings,
         ],
@@ -789,41 +820,52 @@ class _GameState extends State<Game>
     if (s == null || online?.room?.public == true) {
       return const SizedBox.shrink();
     }
-    return Wrap(
-      alignment: WrapAlignment.center,
-      children: [
-        toolButton(
-          !s.speaking
-              ? 'Gabung suara'
-              : s.muted
-              ? 'Aktifkan mikrofon'
-              : 'Bisukan mikrofon',
-          s.joining
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  !s.speaking || s.muted ? Icons.mic_off : Icons.mic,
-                  color: s.speaking && !s.muted
-                      ? Colors.lightGreenAccent
-                      : cream,
-                ),
-          s.joining ? null : _voice,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        color: const Color(0xf008332b),
+        border: Border.all(
+          color: s.speaking && !s.muted
+              ? const Color(0xff95e49a)
+              : const Color(0xccd6b773),
         ),
-        if (s.speaking) ...[
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        children: [
           toolButton(
-            s.deafened ? 'Dengarkan pemain' : 'Bisukan pemain',
-            Icon(s.deafened ? Icons.volume_off : Icons.volume_up),
-            s.toggleSpeaker,
+            !s.speaking
+                ? 'Gabung suara'
+                : s.muted
+                ? 'Aktifkan mikrofon'
+                : 'Bisukan mikrofon',
+            s.joining
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    !s.speaking || s.muted ? Icons.mic_off : Icons.mic,
+                    color: s.speaking && !s.muted
+                        ? Colors.lightGreenAccent
+                        : cream,
+                  ),
+            s.joining ? null : _voice,
           ),
-          toolButton(
-            'Keluar suara',
-            const Icon(Icons.call_end, color: Colors.redAccent),
-            s.leave,
-          ),
+          if (s.speaking) ...[
+            toolButton(
+              s.deafened ? 'Dengarkan pemain' : 'Bisukan pemain',
+              Icon(s.deafened ? Icons.volume_off : Icons.volume_up),
+              s.toggleSpeaker,
+            ),
+            toolButton(
+              'Keluar suara',
+              const Icon(Icons.call_end, color: Colors.redAccent),
+              s.leave,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -888,41 +930,21 @@ class _GameState extends State<Game>
         ? social!.message
         : online!.room!.reason;
     return PopScope(
-      canPop: !ads.policy.showing,
+      canPop: online == null && !ads.policy.showing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop || leaving) return;
+        if (!didPop) {
+          if (online != null) _home();
+          return;
+        }
+        if (leaving) return;
         leaving = true;
         _cancel();
-        social?.stop();
-        online?.pause();
       },
       child: Jungle(
         Stack(
           key: stage,
           fit: StackFit.expand,
           children: [
-            if (game.chapter > 0)
-              Positioned.fill(
-                child: ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    const [
-                      Colors.transparent,
-                      Color(0x2213933a),
-                      Color(0x6682501a),
-                      Color(0x99ac2c0c),
-                      Color(0x6659d6fc),
-                      Color(0x8800288c),
-                      Color(0x88fe8829),
-                      Color(0x88550388),
-                    ][game.chapter],
-                    BlendMode.srcATop,
-                  ),
-                  child: art(
-                    scenes[const [0, 0, 1, 3, 2, 2, 1, 3][game.chapter]],
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
             LayoutBuilder(
               builder: (_, box) {
                 final wide =
@@ -1059,8 +1081,7 @@ class _GameState extends State<Game>
                 leaving ? null : () => _result(false),
                 stars: wins(winner) && settings.wallet['v'] == 1,
                 public: online?.room?.public == true,
-                detail:
-                    'Petak ${game.limit} • +${wins(winner) ? 60 : 20} EXP${game.chapter != 0 && wins(winner) ? ' • ${game.stars} bintang' : ''}${online?.room?.kind == 'cup' && wins(winner) ? '\nBuka Turnamen untuk ronde berikutnya.' : ''}',
+                detail: 'Petak ${game.limit} • +${wins(winner) ? 60 : 20} EXP',
                 guest: online != null && !online!.room!.owner,
               ),
             if (msg.isNotEmpty)

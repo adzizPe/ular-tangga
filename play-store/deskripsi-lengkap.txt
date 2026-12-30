@@ -12,11 +12,11 @@ Ketuk dadu di kartu pemainmu dan lihat ke mana pionmu melangkah. Naik lewat tang
 
 Setiap giliran berlangsung hingga 30 detik. Kalau waktunya habis, dadu dilempar otomatis. Ketuk potret karakter untuk mengirim emote sambil menunggu giliran.
 
-JELAJAHI TUJUH BAB
-Buka rute dari Hutan Tropis hingga Gerhana Abadi, kumpulkan bintang dan dapatkan koin. Coba Blitz dengan 36 petak, Chaos, Survival, Power Up, Dadu Kembar atau Tim 2 vs 2. Setiap pertandingan yang selesai memberi EXP.
+PILIH MODE FAVORITMU
+Coba Blitz dengan 36 petak, Chaos, Survival, Power Up, Dadu Kembar atau Tim 2 vs 2. Setiap pertandingan yang selesai memberi EXP.
 
 PROFIL DAN KOLEKSI
-Pilih nama samaran dan avatar. Kumpulkan lencana, bingkai, efek dadu dan jejak pion. Putar roda harian gratis, selesaikan lima misi dan buka peti Room Card.
+Pilih nama samaran dan avatar. Lihat pratinjau dadu, latar, bingkai dan efek di Koleksi. Putar roda harian gratis dan selesaikan lima misi untuk menerima bonus otomatis.
 
 TOKO DAN MISI
 Dapatkan 5 koin otomatis saat membuka game setiap hari. Buka Pengaturan untuk mengklaim 1 Room Card gratis setiap hari serta mengakses Toko dan Misi. Selesaikan pertandingan Satu HP dan menangkan tantangan melawan komputer untuk mendapatkan koin. Pilih latar Festival Lampion, Istana Aurora atau Menara Gerhana dan padukan dengan dadu Kitsune, Kraken atau Phoenix Gerhana. Kamu juga bisa memilih menonton iklan berhadiah.
@@ -24,6 +24,6 @@ Dapatkan 5 koin otomatis saat membuka game setiap hari. Buka Pengaturan untuk me
 Hadir pada 14 hari berbeda untuk mendapatkan hadiah eksklusif dari developer berupa satu Room Card. Hari yang terlewat tidak menghapus progres.
 
 MAIN ONLINE (PENGUJIAN)
-Ajak teman tepercaya bermain dalam room bersandi dengan kode 8 digit. Tuan rumah perlu 1 Room Card. Kartu baru terpakai saat pertandingan dimulai. Pilih nama samaran sebelum masuk. Teman bisa bergabung gratis dari jaringan internet berbeda.
+Di Arena, pilih Cari Lawan atau Tim 2 vs 2 untuk bermain gratis tanpa kode. Di Room Teman, ajak teman bermain dengan kode 8 digit dan sandi. Hanya tuan rumah yang memakai 1 Room Card saat pertandingan dimulai. Teman bisa bergabung gratis dari jaringan internet berbeda. Jika seorang pemain keluar saat bermain, pertandingan berakhir untuk semua pemain.
 
-Atur musik dan efek suara sesuai selera.
+Di Room Teman, pemain bisa bergabung ke obrolan suara setelah mendapat izin. Musik dan efek game otomatis mengecil selama obrolan berlangsung. Orang tua dapat menonaktifkan obrolan suara di Pengaturan.

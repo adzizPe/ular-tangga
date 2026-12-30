@@ -75,6 +75,32 @@ test("dua perangkat melalui HTTP dan Socket.IO, otorisasi dan retry aksi", async
   });
   assert.equal(JSON.stringify(first).includes(p.secret), false);
 });
+test("keluar saat bermain menutup room bagi setiap kursi, termasuk tuan rumah", () => {
+  for (const capacity of [2, 3, 4]) {
+    for (const leaving of [0, capacity - 1]) {
+      const sent = new Map();
+      const a = new Arena(":memory:", (key, state) => sent.set(key, state));
+      const players = Array.from({length: capacity}, (_, i) => user(a, i));
+      let code;
+      for (const p of players) {
+        const path = code ? "rooms/" + code + "/join" : "rooms";
+        code = a.enter(path, p.id, p.token, { name: p.name, capacity, password: "007" }).code;
+      }
+      for (const p of players) move(a, code, p, "ready", { ready: true });
+      move(a, code, players[0], "start");
+      sent.clear();
+      move(a, code, players[leaving], "leave");
+      assert.equal(sent.size, capacity);
+      for (const state of sent.values()) {
+        assert.equal(state.status, "closed");
+        assert.equal(state.deadline, null);
+        assert.ok(state.game);
+      }
+      assert.throws(() => move(a, code, players[0], "roll"), {status:409});
+      a.db.close();
+    }
+  }
+});
 test("room privat dengan sandi, izin suara, TURN dan sinyal terbatas ke penerima", () => {
   const a = new Arena(":memory:"),
     [p, q] = [0, 1].map((i) => user(a, i));

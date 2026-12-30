@@ -7,13 +7,15 @@ import '../../game/models/match_state.dart';
 enum Mode { cpu, local, online }
 
 class Settings extends ChangeNotifier {
-  Settings(this.db);
+  Settings(this.db) {
+    if (db.containsKey('adult')) db.remove('adult');
+  }
   final SharedPreferences db;
   late final wallet = Wallet(db);
   bool get music => db.getBool('music') ?? true;
   bool get effects => db.getBool('effects') ?? true;
   bool get light => db.getBool('light') ?? false;
-  bool? get adult => db.getBool('adult');
+  bool get roomVoice => db.getBool('roomVoice') ?? false;
   Mode get recent => db.getString('recent') == 'cpu' ? Mode.cpu : Mode.local;
   MatchState? load(Mode mode) {
     return MatchState.restore(db.getString('v1.${mode.name}'));

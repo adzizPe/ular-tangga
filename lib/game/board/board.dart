@@ -142,7 +142,6 @@ class BoardPainter extends CustomPainter {
   bool shouldRepaint(BoardPainter old) =>
       old.textures != textures ||
       old.game?.variant != game?.variant ||
-      old.game?.chapter != game?.chapter ||
       game?.variant == Variant.survival && old.game?.rolls != game?.rolls;
 }
 

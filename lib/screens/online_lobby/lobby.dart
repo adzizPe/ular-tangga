@@ -32,7 +32,9 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   final name = TextEditingController(text: 'Pemain'),
       code = TextEditingController();
   final password = TextEditingController();
-  bool create = true;
+  bool create = true, friends = false;
+  bool _wasInRoom = false;
+  bool _confirming = false;
   int count = 2, size = 8;
   bool probing = false;
   Online? online;
@@ -42,6 +44,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.ads.sound.settings.addListener(_voicePermission);
     name.text = widget.ads.sound.settings.wallet.nickname;
     if (widget.createOnline != null) {
       _init(false);
@@ -77,12 +80,53 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
             RoomVault(),
           );
       online = o;
+      friends = o.api is! ArenaApi;
       o.charge = widget.ads.sound.settings.wallet.startRoom;
       social = Social(o)..addListener(_sound);
       o.addListener(_updated);
       o.restore();
     } on FormatException {
-      /* Tanpa origin, mode lokal tetap tersedia. */
+      friends = true;
+    }
+  }
+
+  Future<void> _retryArena() async {
+    if (probing || online?.saved == true || online?.pending == true) return;
+    setState(() => probing = true);
+    final available = await ArenaApi.available();
+    if (!mounted) return;
+    if (available) {
+      online?.removeListener(_updated);
+      social?.dispose();
+      online?.dispose();
+      _init(true);
+    } else {
+      notice(context, 'Arena masih belum tersambung.');
+    }
+    setState(() => probing = false);
+  }
+
+  Widget _counter(Widget icon, String value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0x66001916),
+      borderRadius: BorderRadius.circular(26),
+      border: Border.all(color: gold.withValues(alpha: .55)),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SizedBox.square(dimension: 25, child: icon),
+        const SizedBox(width: 7),
+        Flexible(child: label(value, style: strong.copyWith(fontSize: 16))),
+      ],
+    ),
+  );
+
+  void _voicePermission() {
+    if (!widget.ads.sound.settings.roomVoice &&
+        (social?.speaking == true || social?.joining == true)) {
+      social!.leave();
     }
   }
 
@@ -95,10 +139,25 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   void _updated() {
     if (!mounted) return;
     final o = online!;
+    if (o.room?.status == 'closed') {
+      final started = o.room!.game != null;
+      o.error = started
+          ? 'Seorang pemain keluar. Permainan berakhir dan room ditutup.'
+          : 'Room sudah ditutup.';
+      o.forget(keepError: true);
+      return;
+    }
+    if (o.room == null && _wasInRoom) {
+      // Tutup juga dialog emote, pengaturan, atau konfirmasi yang masih terbuka.
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive && !route.isCurrent) {
+        Navigator.of(context).popUntil((r) => r == route);
+      }
+    }
+    _wasInRoom = o.room != null;
     if (o.hostPin == null) reveal = false;
     if (o.room != null && password.text.isNotEmpty) password.clear();
     if (o.room == null ||
-        o.room?.status == 'closed' ||
         o.room?.status == 'lobby' ||
         o.room?.status == 'finished') {
       social!.stop();
@@ -125,6 +184,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.ads.sound.settings.removeListener(_voicePermission);
     online?.removeListener(_updated);
     social?.dispose();
     online?.dispose();
@@ -132,6 +192,28 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
     code.dispose();
     password.dispose();
     super.dispose();
+  }
+
+  Future<void> _leaveLobby() async {
+    final o = online;
+    final room = o?.room;
+    if (room == null || o == null || _confirming || !o.can('leave')) return;
+    _confirming = true;
+    final ok = await confirm(
+      context,
+      'Keluar ruang?',
+      room.owner
+          ? 'Room akan ditutup untuk semua pemain. Room Card belum dipakai.'
+          : 'Kamu akan meninggalkan lobi ini.',
+      'Keluar',
+    );
+    _confirming = false;
+    if (ok &&
+        mounted &&
+        o.room?.code == room.code &&
+        o.room?.status == 'lobby') {
+      await o.act('leave');
+    }
   }
 
   Widget field(String title, TextEditingController edit, int max) => Builder(
@@ -209,19 +291,27 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
       );
     }
     if (r != null && r.public && r.status == 'lobby') {
-      return Jungle(
-        Panel('Mencari lawan', [
-          const LinearProgressIndicator(),
-          gap,
-          Text('${r.members.length} dari ${r.capacity} pemain siap'),
-          gap,
-          for (final p in r.members) Text(p.name),
-          if (o!.error.isNotEmpty) Text(o.error),
-          GameButton(
-            'Batalkan pencarian',
-            o.can('leave') ? () => o.act('leave') : o.refresh,
-          ),
-        ]),
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && o.can('leave') && o.room?.status == 'lobby') {
+            o.act('leave');
+          }
+        },
+        child: Jungle(
+          Panel('Mencari lawan', [
+            const LinearProgressIndicator(),
+            gap,
+            Text('${r.members.length} dari ${r.capacity} pemain siap'),
+            gap,
+            for (final p in r.members) Text(p.name),
+            if (o!.error.isNotEmpty) Text(o.error),
+            GameButton(
+              'Batalkan pencarian',
+              o.can('leave') ? () => o.act('leave') : o.refresh,
+            ),
+          ], close: false),
+        ),
       );
     }
     if (widget.cup && r == null && o?.saved != true) {
@@ -272,231 +362,347 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
     }
     final wallet = widget.ads.sound.settings.wallet;
     if (r == null && o?.saved != true) {
-      return Jungle(
-        ListenableBuilder(
-          listenable: wallet,
-          builder: (_, child) => Panel('Main Online', [
-            field('Nama samaran', name, 24),
-            gap,
-            GameButton(
-              'Cari Lawan',
-              o?.pending == true ? null : () => search('ranked'),
-              icon: Icons.travel_explore,
-            ),
-            gap,
-            GameButton(
-              'Tim 2 vs 2',
-              o?.pending == true ? null : () => search('team'),
-              icon: Icons.groups,
-              skin: 'tombol-sekunder',
-            ),
-            const Text(
-              'Gratis • Tanpa kode • Poin musim',
-              textAlign: TextAlign.center,
-            ),
-            if (!arena && o != null && widget.createOnline == null)
-              const Text(
-                'Arena belum tersambung. Room teman tetap tersedia.',
-                textAlign: TextAlign.center,
-              ),
-            const Divider(),
-            balance(wallet),
-            gap,
-            Row(
-              children: [
-                for (final make in [true, false])
+      final pending = o?.pending == true;
+      void select(bool private) {
+        if (friends == private || pending) return;
+        FocusScope.of(context).unfocus();
+        setState(() {
+          friends = private;
+          password.clear();
+          if (o != null) o.error = '';
+        });
+      }
+
+      return PopScope(
+        canPop: !pending,
+        child: Jungle(
+          ListenableBuilder(
+            listenable: wallet,
+            builder: (_, child) => Panel('Main Online', [
+              Row(
+                children: [
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: GameButton(
-                        make ? 'Buat Room' : 'Join Room',
-                        o?.pending == true
-                            ? null
-                            : () => setState(() {
-                                create = make;
-                                password.clear();
-                              }),
-                        skin: make == create
-                            ? 'tombol-utama'
-                            : 'tombol-sekunder',
-                        icon: make ? Icons.add : Icons.login,
-                      ),
+                    child: _counter(
+                      const Icon(Icons.monetization_on_rounded, color: gold),
+                      '${wallet.coins} koin',
                     ),
                   ),
-              ],
-            ),
-            gap,
-
-            if (create) ...[
-              const Text('Kode 8 digit otomatis • Teman gabung gratis'),
-              gap,
-              playerCount(count, (n) => setState(() => count = n)),
-            ] else
-              field('Kode room • 8 digit', code, 8),
-            gap,
-            field('Sandi • 1–4 digit', password, 4),
-            gap,
-            if (create && wallet.cards == 0)
-              const Text(
-                'Wajib punya 1 Room Card',
-                style: TextStyle(color: gold),
-                textAlign: TextAlign.center,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _counter(
+                      art('store/card', width: 25),
+                      '${wallet.cards} Room Card',
+                    ),
+                  ),
+                ],
               ),
-            if (o == null) ...[
               gap,
-              const Text(
-                'Server belum dikonfigurasi. Room Card tetap aman.',
-                style: TextStyle(color: gold),
-                textAlign: TextAlign.center,
-              ),
-            ],
-            if (o != null && o.error.isNotEmpty)
-              Text(o.error, textAlign: TextAlign.center),
-            gap,
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 100),
-              opacity: o == null || o.pending || (create && wallet.cards < 1)
-                  ? 0.55
-                  : 1,
-              child: GameButton(
-                create ? 'Buat • 1 Room Card' : 'Gabung',
-                o == null || o.pending || (create && wallet.cards < 1)
-                    ? null
-                    : () => o.enter(
-                        create ? 'create' : 'join',
-                        name.text.trim().isEmpty ? 'Pemain' : name.text,
-                        count,
-                        code: code.text,
-                        password: password.text,
+              field('Nama samaran', name, 24),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final private in [false, true])
+                    Expanded(
+                      child: Semantics(
+                        selected: friends == private,
+                        child: Press(
+                          enabled: !pending,
+                          child: TextButton(
+                            onPressed: pending ? null : () => select(private),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              foregroundColor: friends == private
+                                  ? gold
+                                  : cream,
+                              backgroundColor: friends == private
+                                  ? Colors.black26
+                                  : null,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Container(
+                              alignment: Alignment.center,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: friends == private
+                                        ? gold
+                                        : Colors.white24,
+                                    width: friends == private ? 3 : 1,
+                                  ),
+                                ),
+                              ),
+                              child: label(
+                                private ? 'Room Teman' : 'Arena',
+                                style: numberStyle.copyWith(
+                                  color: friends == private ? gold : cream,
+                                  fontSize: 19,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                icon: o == null || (create && wallet.cards < 1)
-                    ? Icons.lock_outline_rounded
-                    : null,
+                    ),
+                ],
               ),
-            ),
-            if (o?.pending == true) const LinearProgressIndicator(),
-            gap,
-            ShopLinks(widget.ads),
-          ]),
+              const SizedBox(height: 16),
+              if (o == null)
+                const Text(
+                  'Server belum dikonfigurasi. Room Card tetap aman.',
+                  style: TextStyle(color: gold),
+                  textAlign: TextAlign.center,
+                )
+              else if (o.error.isNotEmpty)
+                Text(
+                  o.error,
+                  style: const TextStyle(color: gold),
+                  textAlign: TextAlign.center,
+                ),
+              if (o == null || o.error.isNotEmpty) gap,
+              if (!friends) ...[
+                if (arena) ...[
+                  SizedBox(
+                    width: 102,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: avatar(0, 54),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: avatar(1, 54),
+                        ),
+                      ],
+                    ),
+                  ),
+                  gap,
+                  const Text(
+                    'Gratis • Tanpa kode atau Room Card',
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                  GameButton(
+                    'Cari Lawan',
+                    pending ? null : () => search('ranked'),
+                    icon: Icons.travel_explore,
+                  ),
+                  gap,
+                  GameButton(
+                    'Tim 2 vs 2',
+                    pending ? null : () => search('team'),
+                    icon: Icons.groups,
+                    skin: 'tombol-sekunder',
+                  ),
+                ] else if (o != null) ...[
+                  const Text(
+                    'Arena belum tersambung. Kamu masih bisa bermain di Room Teman.',
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                  GameButton(
+                    'Coba lagi',
+                    pending ? null : _retryArena,
+                    icon: Icons.refresh,
+                  ),
+                ],
+              ] else ...[
+                Row(
+                  children: [
+                    for (final make in [true, false])
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Semantics(
+                            selected: make == create,
+                            child: GameButton(
+                              make ? 'Buat Room' : 'Join Room',
+                              pending
+                                  ? null
+                                  : () => setState(() {
+                                      if (create != make) password.clear();
+                                      create = make;
+                                      if (o != null) o.error = '';
+                                    }),
+                              skin: make == create
+                                  ? 'tombol-utama'
+                                  : 'tombol-sekunder',
+                              icon: make ? Icons.add : Icons.login,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                gap,
+                if (create) ...[
+                  const Text(
+                    'Kode 8 digit otomatis • Teman gabung gratis',
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                  playerCount(count, (n) => setState(() => count = n)),
+                ] else
+                  field('Kode room • 8 digit', code, 8),
+                gap,
+                field('Sandi • 1–4 digit', password, 4),
+                gap,
+                if (create) ...[
+                  Text(
+                    wallet.cards == 0
+                        ? 'Wajib punya 1 Room Card'
+                        : 'Room Card dipakai saat permainan dimulai.',
+                    style: const TextStyle(color: gold),
+                    textAlign: TextAlign.center,
+                  ),
+                  gap,
+                ],
+                Opacity(
+                  opacity: o == null || pending || (create && wallet.cards < 1)
+                      ? .55
+                      : 1,
+                  child: GameButton(
+                    create ? 'Buat • 1 Room Card' : 'Gabung',
+                    o == null || pending || (create && wallet.cards < 1)
+                        ? null
+                        : () => o.enter(
+                            create ? 'create' : 'join',
+                            name.text.trim().isEmpty ? 'Pemain' : name.text,
+                            count,
+                            code: code.text,
+                            password: password.text,
+                          ),
+                    icon: o == null || (create && wallet.cards < 1)
+                        ? Icons.lock_outline_rounded
+                        : null,
+                  ),
+                ),
+                if (create) ...[gap, ShopLinks(widget.ads)],
+              ],
+              if (pending) const LinearProgressIndicator(),
+            ], close: !pending),
+          ),
         ),
       );
     }
     if (o == null) return const SizedBox.shrink();
-    return Jungle(
-      Panel(r == null ? 'Main Online' : 'Ruang Online', [
-        if (o.error.isNotEmpty) ...[
-          Text(o.error, textAlign: TextAlign.center),
-          gap,
-        ],
-        if (r != null) ...[
-          if (!r.public)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: label(
-                    r.code,
-                    style: numberStyle.copyWith(fontSize: 30, letterSpacing: 2),
-                  ),
-                ),
-                toolButton(
-                  'Salin kode',
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      art('popup/tombol-salin', width: 40),
-                      const Icon(Icons.copy, size: 20),
-                    ],
-                  ),
-                  () {
-                    Clipboard.setData(ClipboardData(text: r.code));
-                    notice(context, 'Kode ruang disalin.');
-                  },
-                ),
-              ],
-            ),
-          if (o.hostPin != null)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  reveal ? 'Sandi  ${o.hostPin}' : 'Sandi  ••••',
-                  style: strong,
-                ),
-                IconButton(
-                  tooltip: reveal ? 'Sembunyikan sandi' : 'Lihat sandi',
-                  icon: Icon(
-                    reveal ? Icons.visibility_off : Icons.visibility,
-                    color: gold,
-                  ),
-                  onPressed: () => setState(() => reveal = !reveal),
-                ),
-              ],
-            ),
-          Text('${r.members.length} dari ${r.capacity} pemain'),
-          for (final p in r.members)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: frame(
-                'kartu-status',
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      avatar(p.seat, 32),
-                      Expanded(
-                        child: Text(
-                          '${p.name}${p.seat == r.seat ? ' (Kamu)' : ''}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+    return PopScope(
+      canPop: r == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leaveLobby();
+      },
+      child: Jungle(
+        Panel(r == null ? 'Main Online' : 'Ruang Online', [
+          if (o.error.isNotEmpty) ...[
+            Text(o.error, textAlign: TextAlign.center),
+            gap,
+          ],
+          if (r != null) ...[
+            if (!r.public)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: label(
+                      r.code,
+                      style: numberStyle.copyWith(
+                        fontSize: 30,
+                        letterSpacing: 2,
                       ),
-                      Text(p.ready ? 'Siap' : 'Menunggu'),
-                    ],
+                    ),
+                  ),
+                  toolButton(
+                    'Salin kode',
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        art('popup/tombol-salin', width: 40),
+                        const Icon(Icons.copy, size: 20),
+                      ],
+                    ),
+                    () {
+                      Clipboard.setData(ClipboardData(text: r.code));
+                      notice(context, 'Kode ruang disalin.');
+                    },
+                  ),
+                ],
+              ),
+            if (o.hostPin != null)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    reveal ? 'Sandi  ${o.hostPin}' : 'Sandi  ••••',
+                    style: strong,
+                  ),
+                  IconButton(
+                    tooltip: reveal ? 'Sembunyikan sandi' : 'Lihat sandi',
+                    icon: Icon(
+                      reveal ? Icons.visibility_off : Icons.visibility,
+                      color: gold,
+                    ),
+                    onPressed: () => setState(() => reveal = !reveal),
+                  ),
+                ],
+              ),
+            Text('${r.members.length} dari ${r.capacity} pemain'),
+            for (final p in r.members)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: frame(
+                  'kartu-status',
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      children: [
+                        avatar(p.seat, 32),
+                        Expanded(
+                          child: Text(
+                            '${p.name}${p.seat == r.seat ? ' (Kamu)' : ''}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(p.ready ? 'Siap' : 'Menunggu'),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          if (r.status == 'lobby') ...[
+            if (r.status == 'lobby') ...[
+              gap,
+              GameButton(
+                r.me.ready ? 'Batalkan siap' : 'Siap bermain',
+                o.can('ready') ? () => o.act('ready') : null,
+              ),
+              if (r.owner) ...[
+                gap,
+                GameButton(
+                  'Mulai',
+                  o.can('start') ? () => o.act('start') : null,
+                ),
+              ],
+            ] else
+              Text(r.reason),
             gap,
             GameButton(
-              r.me.ready ? 'Batalkan siap' : 'Siap bermain',
-              o.can('ready') ? () => o.act('ready') : null,
+              'Keluar ruang',
+              o.can('leave') ? _leaveLobby : null,
+              skin: 'tombol-peringatan',
             ),
-            if (r.owner) ...[
-              gap,
-              GameButton('Mulai', o.can('start') ? () => o.act('start') : null),
-            ],
-          ] else
-            Text(r.reason),
-          gap,
-          GameButton(
-            'Keluar ruang',
-            o.can('leave')
-                ? () async {
-                    if (await confirm(
-                      context,
-                      'Keluar ruang?',
-                      r.owner && r.status == 'lobby'
-                          ? 'Room akan ditutup untuk semua pemain.'
-                          : 'Anda akan meninggalkan ruang ini.',
-                      'Keluar',
-                    )) {
-                      social?.stop();
-                      await o.act('leave');
-                    }
-                  }
-                : null,
-            skin: 'tombol-peringatan',
-          ),
-        ],
-        if (o.saved && !o.connected && !o.pending) ...[
-          gap,
-          GameButton('Sambungkan kembali', o.refresh),
-          gap,
-          GameButton('Lupakan sesi', o.forget, skin: 'tombol-peringatan'),
-        ],
-        if (o.pending) const LinearProgressIndicator(),
-      ]),
+          ],
+          if (o.saved && !o.connected && !o.pending) ...[
+            gap,
+            GameButton('Sambungkan kembali', o.refresh),
+            gap,
+            GameButton('Lupakan sesi', o.forget, skin: 'tombol-peringatan'),
+          ],
+          if (o.pending) const LinearProgressIndicator(),
+        ], close: r == null),
+      ),
     );
   }
 }

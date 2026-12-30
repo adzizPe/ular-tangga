@@ -48,6 +48,7 @@ Future<void> main() async {
     }
     final waiting = Completer<void>(),
         start = Completer<Room>(),
+        closed = Completer<Room>(),
         ack = Completer<Room>();
     socket = io.io(
       origin,
@@ -62,6 +63,7 @@ Future<void> main() async {
       final room = Room(Map<String, dynamic>.from(raw));
       if (room.status == 'lobby' && !waiting.isCompleted) waiting.complete();
       if (room.status == 'playing' && !start.isCompleted) start.complete(room);
+      if (room.status == 'closed' && !closed.isCompleted) closed.complete(room);
     });
     socket.connect();
     const timeout = Duration(seconds: 8);
@@ -80,8 +82,28 @@ Future<void> main() async {
     if (next.game?.rolls != 1 || next.game?.last?.player != 0) {
       throw StateError('Gerak tidak valid');
     }
+    final leave = await client.postUrl(
+      Uri.parse('$origin/api/games/snakes/rooms/${second.code}/actions'),
+    );
+    leave.headers.set('Authorization', 'Bearer ${keys.last}');
+    leave.headers.contentType = ContentType.json;
+    leave.write(
+      jsonEncode({
+        'action': 'leave',
+        'actionId': token(32),
+        'revision': next.revision,
+      }),
+    );
+    final response = await leave.close();
+    await response.drain<void>();
+    final end = await closed.future.timeout(timeout);
+    if (response.statusCode != 200 ||
+        end.allows('roll') ||
+        end.deadline != null) {
+      throw StateError('Room masih aktif setelah pemain kedua keluar.');
+    }
     stdout.writeln(
-      'Dart + Node.js lulus. Pemain bertemu dan hasil lemparan diterima lewat Socket.IO.',
+      'Dart + Node.js lulus. Pemain bertemu, melempar dadu dan menerima penutupan lewat Socket.IO.',
     );
   } finally {
     socket?.dispose();
