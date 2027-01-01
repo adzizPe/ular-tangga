@@ -76,9 +76,16 @@ class _GameState extends State<Game>
   List<int> get seats =>
       online?.room?.members.map((p) => p.seat).toList() ??
       List.generate(game.positions.length, (i) => i);
-  // Mulai dari kiri bawah dan ikuti urutan kursi searah jarum jam.
+  int get _bottomCount => game.positions.length == 2 ? 1 : 2;
+  // Di satu HP, pemain duduk berhadapan. Mode lain tetap relatif ke pemain sendiri.
   ({List<int> top, List<int> bottom}) get _rows {
     final players = seats;
+    if (widget.mode == Mode.local) {
+      return (
+        top: players.sublist(_bottomCount),
+        bottom: players.sublist(0, _bottomCount),
+      );
+    }
     if (players.length == 4) {
       int relative(int step) => (self + step) % 4;
       return (top: [relative(1), relative(2)], bottom: [self, relative(3)]);
@@ -90,6 +97,12 @@ class _GameState extends State<Game>
     }
     return (top: players.where((i) => i != self).toList(), bottom: [self]);
   }
+
+  bool _atTop(int seat) => widget.mode == Mode.local && seat >= _bottomCount;
+
+  Widget _faceSeat(int seat, Widget child) => widget.mode == Mode.local
+      ? RotatedBox(quarterTurns: _atTop(seat) ? 2 : 0, child: child)
+      : child;
 
   int character(int i) {
     if (online != null || teams) return i;
@@ -292,41 +305,44 @@ class _GameState extends State<Game>
           Builder(
             builder: (ctx) {
               prompt = ctx;
-              return Panel(twin ? 'Dadu Kembar' : 'Power Up', [
-                if (twin)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      for (final face in [die, extra])
-                        toolButton(
-                          'Pilih $face',
-                          art('dice/dadu-$face', width: 70),
-                          () => Navigator.pop(ctx, face),
-                        ),
-                    ],
-                  )
-                else ...[
-                  avatar(animal, 68),
-                  gap,
-                  Text(
-                    [
-                      'Lewati giliran pemain berikutnya.',
-                      'Hasil awal $die. Ambil hasil kedua sebagai gantinya.',
-                      'Abaikan ular pada lemparan ini.',
-                      'Tukar petak dengan lawan terdepan sebelum melangkah.',
-                    ][animal],
-                    textAlign: TextAlign.center,
-                  ),
-                  gap,
-                  GameButton(abilities[animal], () => Navigator.pop(ctx, 1)),
-                  gap,
-                  GameButton(
-                    'Simpan kemampuan',
-                    () => Navigator.pop(ctx, 0),
-                    skin: 'tombol-sekunder',
-                  ),
-                ],
-              ]);
+              return _faceSeat(
+                seat,
+                Panel(twin ? 'Dadu Kembar' : 'Power Up', [
+                  if (twin)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final face in [die, extra])
+                          toolButton(
+                            'Pilih $face',
+                            art('dice/dadu-$face', width: 70),
+                            () => Navigator.pop(ctx, face),
+                          ),
+                      ],
+                    )
+                  else ...[
+                    avatar(animal, 68),
+                    gap,
+                    Text(
+                      [
+                        'Lewati giliran pemain berikutnya.',
+                        'Hasil awal $die. Ambil hasil kedua sebagai gantinya.',
+                        'Abaikan ular pada lemparan ini.',
+                        'Tukar petak dengan lawan terdepan sebelum melangkah.',
+                      ][animal],
+                      textAlign: TextAlign.center,
+                    ),
+                    gap,
+                    GameButton(abilities[animal], () => Navigator.pop(ctx, 1)),
+                    gap,
+                    GameButton(
+                      'Simpan kemampuan',
+                      () => Navigator.pop(ctx, 0),
+                      skin: 'tombol-sekunder',
+                    ),
+                  ],
+                ]),
+              );
             },
           ),
         );
@@ -542,19 +558,22 @@ class _GameState extends State<Game>
     final result = await dialog<String>(
       context,
       Builder(
-        builder: (ctx) => Panel(name(seat), [
-          Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              for (final e in emotes)
-                toolButton(
-                  e,
-                  art('emoji/emote-$e', width: 51),
-                  () => Navigator.pop(ctx, e),
-                ),
-            ],
-          ),
-        ]),
+        builder: (ctx) => _faceSeat(
+          seat,
+          Panel(name(seat), [
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                for (final e in emotes)
+                  toolButton(
+                    e,
+                    art('emoji/emote-$e', width: 51),
+                    () => Navigator.pop(ctx, e),
+                  ),
+              ],
+            ),
+          ]),
+        ),
       ),
     );
     if (result == null || !mounted) return;
@@ -689,7 +708,10 @@ class _GameState extends State<Game>
     if (item is! RenderBox || root is! RenderBox || !item.hasSize) {
       return Rect.zero;
     }
-    return item.localToGlobal(Offset.zero, ancestor: root) & item.size;
+    return MatrixUtils.transformRect(
+      item.getTransformTo(root),
+      Offset.zero & item.size,
+    );
   }
 
   Widget _player(int i, bool compact, {bool short = false}) =>
@@ -697,31 +719,34 @@ class _GameState extends State<Game>
         valueListenable: cardFrames[i],
         builder: (_, value, child) => CompositedTransformTarget(
           link: anchors[i],
-          child: PlayerCard(
-            character: character(i),
-            tinted: i == self && settings.wallet['c'] == 1,
-            seat: i,
-            name: name(i) + (online != null && i == self ? ' (Kamu)' : ''),
-            position: busy && i == active ? square : game.positions[i],
-            face: faces[i],
-            origin: origins[i],
-            active: i == active,
-            cpu: widget.mode == Mode.cpu && i != 0,
-            compact: compact,
-            short: short,
-            busy: busy,
-            bonus: i == active && !busy && game.bonus,
-            seconds: !busy && game.winner == null && i == active && !bot
-                ? remaining
-                : null,
-            emote: bubbles[i],
-            onEmote: (widget.mode == Mode.local || self == i)
-                ? () => _chooseEmote(i)
-                : null,
-            onRoll:
-                ready && i == active && !bot && (online?.can('roll') ?? true)
-                ? () => _roll(i)
-                : null,
+          child: _faceSeat(
+            i,
+            PlayerCard(
+              character: character(i),
+              tinted: i == self && settings.wallet['c'] == 1,
+              seat: i,
+              name: name(i) + (online != null && i == self ? ' (Kamu)' : ''),
+              position: busy && i == active ? square : game.positions[i],
+              face: faces[i],
+              origin: origins[i],
+              active: i == active,
+              cpu: widget.mode == Mode.cpu && i != 0,
+              compact: compact,
+              short: short,
+              busy: busy,
+              bonus: i == active && !busy && game.bonus,
+              seconds: !busy && game.winner == null && i == active && !bot
+                  ? remaining
+                  : null,
+              emote: bubbles[i],
+              onEmote: (widget.mode == Mode.local || self == i)
+                  ? () => _chooseEmote(i)
+                  : null,
+              onRoll:
+                  ready && i == active && !bot && (online?.can('roll') ?? true)
+                  ? () => _roll(i)
+                  : null,
+            ),
           ),
         ),
       );
@@ -732,50 +757,77 @@ class _GameState extends State<Game>
       child: AspectRatio(
         aspectRatio: 1,
         child: Semantics(
+          key: board,
           label: 'Papan Ular Tangga, ${game.limit} petak',
-          child: Stack(
-            key: board,
-            fit: StackFit.expand,
-            children: [
-              RepaintBoundary(
-                child: CustomPaint(
-                  painter: BoardPainter(widget.textures, game),
-                ),
-              ),
-              RepaintBoundary(
-                child: CustomPaint(
-                  painter: PawnsPainter(
-                    widget.textures,
-                    game,
-                    list,
-                    line,
-                    controller,
-                    settings.wallet['t'] == 1 ? self : -1,
-                    List.generate(4, character),
+          child: _faceBoard(
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: BoardPainter(widget.textures, game),
                   ),
                 ),
-              ),
-              ValueListenableBuilder<int>(
-                valueListenable: cardFrames[active],
-                builder: (_, value, child) => Align(
-                  alignment: const Alignment(0, .96),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final i in list)
-                        if ((i == active && busy
-                                ? square
-                                : game.positions[i]) ==
-                            0)
-                          avatar(character(i), 24),
-                    ],
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: PawnsPainter(
+                      widget.textures,
+                      game,
+                      list,
+                      line,
+                      controller,
+                      settings.wallet['t'] == 1 ? self : -1,
+                      List.generate(4, character),
+                    ),
                   ),
                 ),
-              ),
-            ],
+                ValueListenableBuilder<int>(
+                  valueListenable: cardFrames[active],
+                  builder: (_, value, child) => Align(
+                    alignment: const Alignment(0, .96),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final i in list)
+                          if ((i == active && busy
+                                  ? square
+                                  : game.positions[i]) ==
+                              0)
+                            avatar(character(i), 24),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _faceBoard(Widget child) {
+    if (widget.mode != Mode.local) return child;
+    // Selama dadu dan pion bergerak, active masih menunjuk pelempar.
+    // Papan dan pion diputar bersama tanpa mengubah koordinat permainan.
+    final top = _atTop(active);
+    if (light) return RotatedBox(quarterTurns: top ? 2 : 0, child: child);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: top ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 340),
+      child: child,
+      builder: (_, progress, board) {
+        final angle = pi * .5 * (1 - cos(pi * progress));
+        // Sisakan ruang untuk sudut papan selama berputar, termasuk di HP kecil.
+        final edge = min(angle, min(pi - angle, pi / 4));
+        final scale = 1 / (cos(edge) + sin(edge));
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.rotationZ(angle)
+            ..scaleByDouble(scale, scale, 1, 1),
+          child: board,
+        );
+      },
     );
   }
 
@@ -790,21 +842,24 @@ class _GameState extends State<Game>
       art('icons/tombol-pengaturan', width: 41),
       busy ? null : _settings,
     );
-    final status = Semantics(
-      liveRegion: true,
-      child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: pine.withValues(alpha: .88),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        height: 34,
-        child: label(
-          online != null && !online!.connected
-              ? 'Menyambungkan kembali…'
-              : '${game.variant != Variant.classic && !teams ? '${game.variant.label} • ' : ''}Giliran ${name(active)}',
-          style: strong.copyWith(fontSize: 17),
+    final status = _faceSeat(
+      active,
+      Semantics(
+        liveRegion: true,
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: pine.withValues(alpha: .88),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          height: 34,
+          child: label(
+            online != null && !online!.connected
+                ? 'Menyambungkan kembali…'
+                : '${game.variant != Variant.classic && !teams ? '${game.variant.label} • ' : ''}Giliran ${name(active)}',
+            style: strong.copyWith(fontSize: 17),
+          ),
         ),
       ),
     );
@@ -1065,7 +1120,7 @@ class _GameState extends State<Game>
                       offset: Offset(
                         0,
                         rows.top.contains(i)
-                            ? 2
+                            ? (_atTop(i) && i == active && game.bonus ? 14 : 2)
                             : (i == active && game.bonus ? -14 : -2),
                       ),
                       child: DecoratedBox(
@@ -1101,6 +1156,7 @@ class _GameState extends State<Game>
                       () => _bounds(origins[t.move.player]).center,
                       () => _bounds(board),
                       const Offset(.5, .5),
+                      fromTop: _atTop(t.move.player),
                       skin: widget.textures.readyFor(settings.wallet.dice)
                           ? settings.wallet.dice
                           : 0,
@@ -1110,18 +1166,22 @@ class _GameState extends State<Game>
                 ),
               ),
             if (winner != null && !busy)
-              Victory(
-                name(winner),
-                character(winner),
-                light,
-                leaving || online != null && !online!.can('rematch')
-                    ? null
-                    : () => _result(true),
-                leaving ? null : () => _result(false),
-                stars: wins(winner) && settings.wallet['v'] == 1,
-                public: online?.room?.public == true,
-                detail: 'Petak ${game.limit} • +${wins(winner) ? 60 : 20} EXP',
-                guest: online != null && !online!.room!.owner,
+              _faceSeat(
+                winner,
+                Victory(
+                  name(winner),
+                  character(winner),
+                  light,
+                  leaving || online != null && !online!.can('rematch')
+                      ? null
+                      : () => _result(true),
+                  leaving ? null : () => _result(false),
+                  stars: wins(winner) && settings.wallet['v'] == 1,
+                  public: online?.room?.public == true,
+                  detail:
+                      'Petak ${game.limit} • +${wins(winner) ? 60 : 20} EXP',
+                  guest: online != null && !online!.room!.owner,
+                ),
               ),
             if (msg.isNotEmpty)
               IgnorePointer(

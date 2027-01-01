@@ -47,9 +47,10 @@ class CubePainter extends CustomPainter {
     this.destination, {
     this.skin = 0,
     this.aura = false,
+    this.fromTop = false,
   }) : super(repaint: progress);
   final int skin;
-  final bool aura;
+  final bool aura, fromTop;
   final Textures textures;
   final TurnTimeline line;
   final Animation<double> progress;
@@ -71,6 +72,7 @@ class CubePainter extends CustomPainter {
     final side = (area.width * .064).clamp(18.0, 36.0) * (1 + h * .14);
     canvas.save();
     canvas.translate(ground.dx, ground.dy);
+    if (fromTop) canvas.rotate(pi);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(2, side * .39),
@@ -131,5 +133,6 @@ class CubePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(CubePainter old) => old.line != line || old.skin != skin;
+  bool shouldRepaint(CubePainter old) =>
+      old.line != line || old.skin != skin || old.fromTop != fromTop;
 }

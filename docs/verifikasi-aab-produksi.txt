@@ -1,10 +1,10 @@
 Ular Tangga • Azurium Digital Studio
 AAB produksi dengan permainan online
-com.games.ulartangga 9.0.5 (14)
+com.games.ulartangga 9.0.6 (15)
 Minimum SDK 24, target SDK 36
 ABI arm64-v8a, armeabi-v7a, x86_64
-86692890 byte
-SHA-256 AAB b920a60f2dedce7767c4766c9b58250422058f00a6c8eaa039f247bc0479f92f
+86690813 byte
+SHA-256 AAB dd372462d25adf0bec08a6e177a2eaf9bf1e431aad0a420a9b0a6eb2e5add351
 Sertifikat upload SHA256: B6:19:DF:95:6D:2A:3E:9D:D1:65:D0:8C:75:BC:BE:FC:E5:7B:B2:3F:9C:83:CE:E5:79:15:EB:DC:F5:BF:22:94
 Validasi bundletool dan tanda tangan JAR lulus.
 ID aplikasi studio untuk UMP serta unit banner, reward dan interstisial produksi terverifikasi.

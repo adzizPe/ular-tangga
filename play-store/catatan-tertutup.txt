@@ -1,3 +1,3 @@
 <id-ID>
-Obrolan suara kini bisa dipakai tanpa kunci layar. Setelah pengaturan awal oleh orang dewasa, ketuk mikrofon lalu Gabung. Coba Room Teman, Cari Lawan dan Tim 2 vs 2. Laporkan kendala beserta tipe HP dan versi Android ke azuriumstudio@gmail.com.
+Coba Satu HP bersama 2–4 pemain yang duduk berhadapan. Papan kini menghadap pemain yang mendapat giliran. Periksa apakah angka di papan, dadu dan tombol Lempar mudah dibaca dari kedua sisi. Kirim masukan beserta tipe HP dan versi Android ke azuriumstudio@gmail.com.
 </id-ID>

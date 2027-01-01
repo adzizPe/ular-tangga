@@ -1,3 +1,3 @@
 <id-ID>
-Uji obrolan suara di dua HP tanpa membuka kunci layar. Coba akses khusus Room Teman dan semua mode online. Pastikan mikrofon tetap mati sebelum memilih Gabung, izin Android tetap berlaku dan pilihan akses tersimpan setelah game dibuka ulang. Cabut akses saat mengobrol dan periksa apakah suara langsung terputus.
+Uji Satu HP dengan 2, 3, dan 4 pemain. Papan harus berputar setelah pion berhenti saat giliran berpindah sisi. Periksa juga lempar otomatis, bonus angka 6, lanjut dari simpanan, serta arah tombol Lempar dan hasil kemenangan. Di Vs Komputer dan Main Online, arah papan tetap.
 </id-ID>

@@ -133,82 +133,103 @@ void main() {
     tex.dispose();
     ads.dispose();
   });
-  testWidgets('Video permainan', (t) async {
-    final (ads, tex) = await fixture.setup(t);
-    t.view.physicalSize = const Size(960, 540);
-    final dice = [6, 2, 4, 3, 4].iterator;
-    await t.pumpWidget(
-      RepaintBoundary(
-        key: fixture.shot,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Fredoka'),
-          home: Game(
-            ads: ads,
-            textures: tex,
-            mode: Mode.local,
-            initial: MatchState([7, 61, 35, 96]),
-            die: () {
-              expect(dice.moveNext(), isTrue);
-              return dice.current;
-            },
+  for (final table in [false, true]) {
+    testWidgets(
+      table ? 'Video Satu HP berhadapan' : 'Video permainan',
+      (t) async {
+        final (ads, tex) = await fixture.setup(t);
+        t.view.physicalSize = table
+            ? const Size(390, 844)
+            : const Size(960, 540);
+        final dice = (table ? [2, 2, 2] : [6, 2, 4, 3, 4]).iterator;
+        final throwsAt = table ? [24, 138, 252] : [30, 240, 390, 570, 720];
+        await t.pumpWidget(
+          RepaintBoundary(
+            key: fixture.shot,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData(
+                brightness: Brightness.dark,
+                fontFamily: 'Fredoka',
+              ),
+              home: Game(
+                ads: ads,
+                textures: tex,
+                mode: Mode.local,
+                initial: table
+                    ? MatchState([9, 18, 36, 51], turn: 1)
+                    : MatchState([7, 61, 35, 96]),
+                die: () {
+                  expect(dice.moveNext(), isTrue);
+                  return dice.current;
+                },
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-    await warm(t);
-    final encoder = (await t.runAsync(() async {
-      final p = await Process.start('ffmpeg', [
-        '-y',
-        '-v',
-        'error',
-        '-f',
-        'rawvideo',
-        '-pixel_format',
-        'rgba',
-        '-video_size',
-        '1920x1080',
-        '-framerate',
-        '30',
-        '-i',
-        'pipe:0',
-        '-an',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:v',
-        'libx264',
-        '-threads',
-        '3',
-        '-preset',
-        'veryfast',
-        '-crf',
-        '15',
-        '.work/play/game-hd.mp4',
-      ]);
-      p.stderr.listen(stderr.add);
-      return p;
-    }))!;
-    try {
-      for (var n = 0; n < 930; n++) {
-        if (const [30, 240, 390, 570, 720].contains(n)) {
-          await t.tap(find.text('Lempar'));
-          await t.pump();
+        );
+        await warm(t);
+        final encoder = (await t.runAsync(() async {
+          final p = await Process.start('ffmpeg', [
+            '-y',
+            '-v',
+            'error',
+            '-f',
+            'rawvideo',
+            '-pixel_format',
+            'rgba',
+            '-video_size',
+            table ? '780x1688' : '1920x1080',
+            '-framerate',
+            '30',
+            '-i',
+            'pipe:0',
+            '-an',
+            '-pix_fmt',
+            'yuv420p',
+            '-c:v',
+            'libx264',
+            '-threads',
+            '3',
+            '-preset',
+            'veryfast',
+            '-crf',
+            '15',
+            '-movflags',
+            '+faststart',
+            table ? '.work/play/satu-hp.mp4' : '.work/play/game-hd.mp4',
+          ]);
+          p.stderr.listen(stderr.add);
+          return p;
+        }))!;
+        try {
+          for (var n = 0; n < (table ? 375 : 930); n++) {
+            if (throwsAt.contains(n)) {
+              await t.tap(find.text('Lempar'));
+              await t.pump();
+            }
+            if (!table && n == 182) {
+              await t.tap(find.byTooltip('Emote Pemain 1'));
+            }
+            if (!table && n == 215) await t.tap(find.byTooltip('keren'));
+            await t.pump(Duration(microseconds: n % 3 == 2 ? 33334 : 33333));
+            await frame(t, encoder: encoder);
+          }
+          expect(
+            find.text(table ? 'Giliran Pemain 1' : 'Pemain 4 menang!'),
+            findsOneWidget,
+          );
+        } finally {
+          final code = await t.runAsync(() async {
+            await encoder.stdin.close();
+            return encoder.exitCode;
+          });
+          expect(code, 0);
+          await t.pumpWidget(const SizedBox());
+          tex.dispose();
+          ads.dispose();
         }
-        if (n == 182) await t.tap(find.byTooltip('Emote Pemain 1'));
-        if (n == 215) await t.tap(find.byTooltip('keren'));
-        await t.pump(Duration(microseconds: n % 3 == 2 ? 33334 : 33333));
-        await frame(t, encoder: encoder);
-      }
-      expect(find.text('Pemain 4 menang!'), findsOneWidget);
-    } finally {
-      final code = await t.runAsync(() async {
-        await encoder.stdin.close();
-        return encoder.exitCode;
-      });
-      expect(code, 0);
-      await t.pumpWidget(const SizedBox());
-      tex.dispose();
-      ads.dispose();
-    }
-  }, timeout: const Timeout(Duration(minutes: 8)));
+      },
+      timeout: const Timeout(Duration(minutes: 8)),
+    );
+  }
 }

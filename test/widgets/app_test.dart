@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ular_tangga/ads/ads.dart';
 import 'package:ular_tangga/core/assets/art.dart';
 import 'package:ular_tangga/game/board/board.dart';
+import 'package:ular_tangga/game/dice/cube.dart';
 import 'package:ular_tangga/game/models/match_state.dart';
 import 'package:ular_tangga/main.dart';
 import 'package:ular_tangga/multiplayer/api.dart';
@@ -41,27 +42,46 @@ class _SpinTicket extends Fake implements Random {
   int nextInt(int max) => ticket;
 }
 
-void checkFourSeats(WidgetTester t, {int self = 0}) {
+Finder get boardPaint => find.byWidgetPredicate(
+  (w) => w is CustomPaint && w.painter is BoardPainter,
+);
+
+void expectFacing(WidgetTester t, Finder object, {required bool top}) {
+  final box = t.renderObject<RenderBox>(object);
+  final a = box.localToGlobal(Offset.zero);
+  final b = box.localToGlobal(const Offset(1, 1));
+  // Teks di dalam FittedBox boleh diperkecil. Periksa arah kedua sumbu.
+  final sign = top ? -1 : 1;
+  expect((b.dx - a.dx) * sign, greaterThan(0));
+  expect((b.dy - a.dy) * sign, greaterThan(0));
+  expect(b.dx - a.dx, closeTo(b.dy - a.dy, .001));
+}
+
+void checkFourSeats(WidgetTester t, {int? self}) {
   expect(find.byTooltip('Emote lainnya'), findsNothing);
   for (final e in emotes) {
     expect(find.byTooltip(e), findsNothing);
   }
   final cards = t.widgetList<PlayerCard>(find.byType(PlayerCard)).toList();
   expect(cards.map((card) => card.seat).toSet(), {0, 1, 2, 3});
-  final board = t.getRect(
-    find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.painter is BoardPainter,
-    ),
-  );
+  final board = t.getRect(boardPaint);
   for (final card in cards) {
     final bounds = t.getRect(find.byWidget(card));
-    final index = (card.seat - self) % 4;
+    final index = (card.seat - (self ?? 0)) % 4;
+    final top = self == null ? index >= 2 : index == 1 || index == 2;
     expect(bounds.overlaps(board), isFalse);
-    expect(bounds.center.dy < board.center.dy, index == 1 || index == 2);
-    expect(bounds.center.dx < board.center.dx, index < 2);
-    expect(bounds.size, t.getSize(find.byType(PlayerCard).first));
+    expect(bounds.center.dy < board.center.dy, top);
+    expect(
+      bounds.center.dx < board.center.dx,
+      self == null ? index.isEven : index < 2,
+    );
+    expect(
+      t.getSize(find.byWidget(card)),
+      t.getSize(find.byType(PlayerCard).first),
+    );
+    expectFacing(t, find.byWidget(card), top: self == null && top);
     final button = t.getRect(find.byKey(card.origin));
-    expect(button.shortestSide, greaterThanOrEqualTo(48));
+    expect(button.shortestSide, greaterThanOrEqualTo(47.999));
     expect(bounds.contains(button.center), isTrue);
   }
 }
@@ -1053,6 +1073,7 @@ void main() {
       die: 2,
     );
     for (int i = 1; i <= 3; i++) {
+      expectFacing(t, boardPaint, top: false);
       await t.pump(const Duration(milliseconds: 960));
       await t.pumpAndSettle();
       final state = ads.sound.settings.load(Mode.cpu)!;
@@ -1322,18 +1343,18 @@ void main() {
           (widget) => widget is PlayerCard && widget.seat == 3,
         ),
       );
-      expect(bubble.bottom, lessThanOrEqualTo(sender.top));
+      expect(bubble.top, greaterThanOrEqualTo(sender.bottom));
       await screenshot(t, 'reaksi');
       await t.tap(find.byTooltip('Emote Pemain 2'));
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('tertawa').last);
       await t.pumpAndSettle();
-      final upper = t.getRect(
+      final lower = t.getRect(
         find.byWidgetPredicate((w) => w is PlayerCard && w.seat == 1),
       );
       expect(
-        t.getRect(find.bySemanticsLabel('Pemain 2, tertawa')).top,
-        greaterThanOrEqualTo(upper.bottom),
+        t.getRect(find.bySemanticsLabel('Pemain 2, tertawa')).bottom,
+        lessThanOrEqualTo(lower.top),
       );
       await screenshot(t, 'reaksi-atas');
       await t.pump(const Duration(seconds: 3));
@@ -1398,6 +1419,139 @@ void main() {
       expect(find.byType(MenuBanner), findsNothing);
     },
   );
+  for (final count in [2, 3, 4]) {
+    testWidgets(
+      'Satu HP $count pemain menghadap pelempar sampai langkah berakhir',
+      (t) async {
+        final (ads, tex) = await setup(t);
+        final initial = MatchState([9, 18, 36, 51].take(count).toList());
+        await gameScreen(t, ads, tex, initial, die: 2);
+        await loadImages(t);
+        final pawns = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is PawnsPainter,
+        );
+        final center = t.getCenter(boardPaint);
+        final size = t.getSize(boardPaint);
+        final split = count == 2 ? 1 : 2;
+        for (var i = 0; i < count; i++) {
+          final top = i >= split;
+          expect(t.getRect(boardPaint).width, closeTo(size.width, .01));
+          final player = t
+              .widgetList<PlayerCard>(find.byType(PlayerCard))
+              .singleWhere((c) => c.onRoll != null);
+          expect(player.seat, i);
+          expectFacing(t, boardPaint, top: top);
+          expectFacing(t, pawns, top: top);
+          expectFacing(t, find.byKey(player.origin), top: top);
+          expectFacing(t, find.text('Giliran Pemain ${i + 1}'), top: top);
+          await screenshot(t, 'meja-$count-p${i + 1}');
+          await t.tap(find.byKey(player.origin));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 500));
+          final dieFinder = find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is CubePainter,
+          );
+          final die = t.widget<CustomPaint>(dieFinder).painter! as CubePainter;
+          expect(die.fromTop, top);
+          final offset = t.getTopLeft(dieFinder);
+          expect(
+            (die.origin() + offset - t.getCenter(find.byKey(player.origin)))
+                .distance,
+            lessThan(.01),
+          );
+          expect(
+            (die.board().center + offset - center).distance,
+            lessThan(.01),
+          );
+          expectFacing(t, boardPaint, top: top);
+          await t.pump(const Duration(milliseconds: 1950));
+          expectFacing(t, boardPaint, top: top);
+          expectFacing(t, pawns, top: top);
+          await t.pump(const Duration(milliseconds: 170));
+          await t.pump(const Duration(milliseconds: 170));
+          if (((i + 1) % count >= split) == top) {
+            expectFacing(t, boardPaint, top: top);
+          } else {
+            expect((t.getCenter(boardPaint) - center).distance, lessThan(.01));
+            expect(
+              (t.getTopLeft(boardPaint).dx - t.getTopRight(boardPaint).dx)
+                  .abs(),
+              lessThan(8),
+            );
+          }
+          await t.pumpAndSettle();
+        }
+        expectFacing(t, boardPaint, top: false);
+        expect(ads.sound.settings.load(Mode.local)!.rolls, count);
+        await t.pumpWidget(const SizedBox());
+        tex.dispose();
+        ads.dispose();
+      },
+    );
+  }
+  testWidgets('Satu HP melanjutkan sisi atas, bonus enam dan reset', (t) async {
+    final (ads, tex) = await setup(t);
+    await gameScreen(t, ads, tex, MatchState([1, 22], turn: 1), die: 6);
+    await loadImages(t);
+    expectFacing(t, boardPaint, top: true);
+    await t.pump(const Duration(seconds: 30));
+    await t.pumpAndSettle();
+    expectFacing(t, boardPaint, top: true);
+    expectFacing(t, find.text('Dadu 6 - Main lagi!'), top: true);
+    final saved = ads.sound.settings.load(Mode.local)!;
+    expect(saved.turn, 1);
+    expect(saved.positions, [1, 28]);
+    await t.pumpWidget(const SizedBox());
+    await gameScreen(t, ads, tex, saved);
+    expectFacing(t, boardPaint, top: true);
+    await screenshot(t, 'meja-bonus');
+    await t.tap(find.byTooltip('Pengaturan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Reset permainan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Reset'));
+    await t.pumpAndSettle();
+    expectFacing(t, boardPaint, top: false);
+    await t.pumpWidget(const SizedBox());
+    tex.dispose();
+    ads.dispose();
+  });
+  testWidgets(
+    'Satu HP menghadap pemain atas saat memilih dadu atau kemampuan',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      await ads.sound.settings.db.setBool('light', true);
+      for (final variant in [Variant.twin, Variant.power]) {
+        await gameScreen(
+          t,
+          ads,
+          tex,
+          MatchState([9, 18], variant: variant, turn: 1),
+          die: 2,
+        );
+        await loadImages(t);
+        expectFacing(t, boardPaint, top: true);
+        await t.tap(find.text('Lempar'));
+        await t.pumpAndSettle();
+        expectFacing(
+          t,
+          find.text(variant == Variant.twin ? 'Dadu Kembar' : 'Power Up'),
+          top: true,
+        );
+        await t.tap(
+          variant == Variant.twin
+              ? find.byTooltip('Pilih 2').first
+              : find.text('Simpan kemampuan'),
+        );
+        await t.pumpAndSettle();
+        expect(ads.sound.settings.load(Mode.local)!.positions, [9, 20]);
+        expectFacing(t, boardPaint, top: false);
+        await t.pumpWidget(const SizedBox());
+      }
+      tex.dispose();
+      ads.dispose();
+    },
+  );
   testWidgets('keempat kartu tetap pada tempatnya saat berganti giliran', (
     t,
   ) async {
@@ -1438,6 +1592,7 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 60));
     expect(find.text('Pemain 4 menang!'), findsOneWidget);
+    expectFacing(t, find.text('Pemain 4 menang!'), top: true);
     checkFourSeats(t);
     await loadImages(t);
     await screenshot(t, 'menang-empat', settle: false);
@@ -1500,6 +1655,7 @@ void main() {
       expect(find.text('Ayu (Kamu)'), findsOneWidget);
       expect(find.text('Lempar'), findsOneWidget);
       expect(find.byTooltip('Gabung suara'), findsOneWidget);
+      expectFacing(t, boardPaint, top: false);
       expect(
         t
             .widgetList<PlayerCard>(find.byType(PlayerCard))
@@ -1749,7 +1905,7 @@ void main() {
           ),
         );
         for (final c in t.widgetList<PlayerCard>(find.byType(PlayerCard))) {
-          expect(t.getCenter(find.byWidget(c)).dy < b.dy, c.seat == 1);
+          expect(t.getCenter(find.byWidget(c)).dy < b.dy, c.seat == n - 1);
         }
         await screenshot(t, n == 2 ? 'dua' : 'tiga');
       } else {

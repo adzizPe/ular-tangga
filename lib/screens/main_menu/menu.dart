@@ -225,6 +225,12 @@ class _MenuState extends State<Menu> {
                   'Kamu melawan ${count - 1} komputer',
                   textAlign: TextAlign.center,
                 ),
+              ] else if (mode == Mode.local) ...[
+                gap,
+                const Text(
+                  'Duduk berhadapan. Papan akan menghadap pemain yang mendapat giliran.',
+                  textAlign: TextAlign.center,
+                ),
               ],
               if (saved != null && saved.rolls > 0 && saved.winner == null) ...[
                 gap,

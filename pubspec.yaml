@@ -1,7 +1,7 @@
 name: ular_tangga
 description: Ular Tangga dari Azurium Digital Studio untuk Android.
 publish_to: none
-version: 9.0.5+14
+version: 9.0.6+15
 
 environment:
   sdk: ^3.10.0

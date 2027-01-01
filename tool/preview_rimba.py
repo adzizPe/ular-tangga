@@ -38,7 +38,8 @@ groups = [
 ]
 # python tool/preview_rimba.py --pembaruan menghasilkan galeri uji terpisah.
 voice = "--suara" in sys.argv
-latest = "--pembaruan" in sys.argv or voice
+table = "--meja" in sys.argv
+latest = "--pembaruan" in sys.argv or voice or table
 spin = "--spin" in sys.argv
 if latest:
     out = root / "build/pratinjau-pembaruan.html"
@@ -88,6 +89,23 @@ if latest:
      ]),
     ]
 
+    seating = [("jumlah", "Satu HP", "Letakkan HP di tengah dan duduk di dua sisi yang berhadapan.")]
+    for count in (2, 3, 4):
+        for player in range(1, count + 1):
+            side = "atas" if player > (1 if count == 2 else 2) else "bawah"
+            seating.append((
+                f"meja-{count}-p{player}", f"{count} pemain · Giliran Pemain {player}",
+                f"Papan menghadap pemain di sisi {side} HP.",
+            ))
+    seating.extend([
+        ("meja-bonus", "Dapat angka 6", "Pemain 2 mendapat giliran tambahan. Papan tetap menghadap ke atas."),
+        ("menang-empat", "Pemenang", "Hasil pertandingan menghadap pemain yang menang."),
+    ])
+    groups.insert(0, ("Bermain berhadapan", seating))
+
+if table:
+    groups = groups[:1]
+    out = root / f"build/pratinjau-satu-hp-{version}.html"
 if voice:
     groups = [group for group in groups if group[0] == "Obrolan suara"]
     out = root / f"build/pratinjau-suara-{version}.html"
@@ -114,6 +132,8 @@ if spin:
     ]
 
 parts = []
+if table:
+    parts.append('<p>Pilih gambar lalu tekan <b>Putar 180°</b> untuk melihat layar dari kursi seberang.</p>')
 for section, cards in groups:
     parts.append(f'<section><h2>{section}</h2><div class="grid">')
     for key, title, text in cards:
@@ -129,13 +149,22 @@ out.write_text("""<!DOCTYPE html><html lang="id"><meta charset="utf-8">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1210px;padding:28px 5vw;color:#fef3d4;background:radial-gradient(ellipse at 0 0,#125645,transparent 55%),#041f1c;font:16px/1.55 system-ui}h1,h2{font-family:Georgia,serif;margin:12px 0;color:#ffd779;line-height:1.1}h1{font-size:clamp(38px,8vw,82px);letter-spacing:-.05em}small{letter-spacing:.18em;color:#8ce1bd}h2{margin-top:2em;font-size:32px}p{max-width:700px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:22px}
 button{background:none;color:inherit;cursor:pointer;border:none;font:inherit}.card{padding:0;text-align:left;align-self:start;max-width:345px}.card img{display:block;width:100%;border-radius:17px;outline:1px solid #b2f6d946;margin:12px 0}.card:hover img,.card:focus-visible img{outline:2px solid #ffd779}b{font-size:18px}span{display:block;color:#b9d8ca;font-size:14px}dialog{padding:0;background:#062a25;color:#fff4d2;border:1px solid #dfa649;border-radius:18px;width:min(95vw,590px);text-align:center}dialog::backdrop{background:#011411ec}dialog img{max-height:71dvh;max-width:100%;border-radius:12px}dialog div{display:flex;justify-content:space-between;padding:10px}dialog button{border:1px solid #8ce1bd66;padding:7px 14px;border-radius:22px}dialog p{font-size:14px;margin:8px 20px 17px}footer{color:#8ce1bd;margin-top:4em}
+dialog div{gap:5px;flex-wrap:wrap;align-items:center}dialog button{padding:7px 11px}#rotate[aria-pressed=true]{background:#ffda87;color:#062a25}
+dialog[open]{display:flex;flex-direction:column;align-items:center;max-height:94dvh}dialog div{width:100%}dialog img{object-fit:contain;min-height:0;flex-shrink:1}dialog p{flex:none}
 </style><small>AZURIUM DIGITAL STUDIO</small><h1>Ular Tangga """+version+"""</h1>
 <p>Ketuk gambar untuk memperbesar. Gambar berasal dari beberapa sesi uji Flutter. Saldo, hasil, dan pemain memakai data simulasi. Gunakan panah untuk berpindah gambar.</p>
 """+"".join(parts)+"""
 <footer>Pratinjau offline • Tidak perlu menginstal aplikasi</footer>
-<dialog><div><button id="prev">←</button><button id="close">Tutup</button><button id="next">→</button></div><img alt=""><p></p></dialog>
+<dialog><div><button id="prev" aria-label="Sebelumnya">←</button><button id="rotate" aria-pressed="false">Putar 180°</button><button id="close">Tutup</button><button id="next" aria-label="Berikutnya">→</button></div><img alt=""><p></p></dialog>
 <script>
 const cards=Array.from(document.querySelectorAll('.card')),box=document.querySelector('dialog')
+const rotate=document.getElementById('rotate')
+function faceTop(top){
+ rotate.setAttribute('aria-pressed',String(top))
+ box.querySelector('img').style.transform=top?'rotate(180deg)':'none'
+}
+rotate.onclick=()=>faceTop(rotate.getAttribute('aria-pressed')!=='true')
+box.addEventListener('close',()=>faceTop(false))
 let current=0
 function openAt(i){
  current=(i+cards.length)%cards.length
