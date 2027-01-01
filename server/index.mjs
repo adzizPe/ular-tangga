@@ -28,7 +28,7 @@ export function createArena(path) {
       check(post || req.method === "GET");
       let result;
       if (route === "health")
-        result = { arena: 9, turn: !!process.env.TURN_SECRET };
+        result = { arena: 9, turn: !!process.env.TURN_SECRET, publicVoice: !!process.env.TURN_SECRET };
       else {
         const token = req.headers.authorization?.match(
           /^Bearer ([a-f0-9]{48})$/,

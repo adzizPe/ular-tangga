@@ -26,4 +26,4 @@ Hadir pada 14 hari berbeda untuk mendapatkan hadiah eksklusif dari developer ber
 MAIN ONLINE (PENGUJIAN)
 Di Arena, pilih Cari Lawan atau Tim 2 vs 2 untuk bermain gratis tanpa kode. Di Room Teman, ajak teman bermain dengan kode 8 digit dan sandi. Hanya tuan rumah yang memakai 1 Room Card saat pertandingan dimulai. Teman bisa bergabung gratis dari jaringan internet berbeda. Jika seorang pemain keluar saat bermain, pertandingan berakhir untuk semua pemain.
 
-Di Room Teman, pemain bisa bergabung ke obrolan suara setelah mendapat izin. Musik dan efek game otomatis mengecil selama obrolan berlangsung. Orang tua dapat menonaktifkan obrolan suara di Pengaturan.
+Obrolan suara bersifat opsional. Orang dewasa dapat membatasi akses ke Room Teman, mengizinkan semua mode online, atau menonaktifkan obrolan di Pengaturan. Pemain memilih Gabung untuk mulai berbicara. Musik dan efek game otomatis mengecil selama obrolan berlangsung.

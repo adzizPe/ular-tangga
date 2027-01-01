@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:uuid/uuid.dart';
 import '../core/assets/art.dart';
 import '../game/models/match_state.dart';
 import 'session.dart';
+import 'api.dart';
 import '../services/audio/sound.dart';
 
 // Default flutter_webrtc juga meminta video. Server hanya menerima satu media audio.
@@ -19,14 +21,59 @@ bool isVoiceSdp(String sdp) =>
     RegExp(r'^m=audio ', multiLine: true).hasMatch(sdp) &&
     !RegExp(r'^m=(?!audio )', multiLine: true).hasMatch(sdp);
 
+// Hanya satu m-line audio. Beberapa perangkat mengirim kandidat melalui
+// onIceCandidate lebih dulu daripada pembaruan getLocalDescription().
+String audioDescription(
+  String sdp,
+  Iterable<String> extra, {
+  required bool relay,
+}) {
+  if (!isVoiceSdp(sdp)) throw const FormatException('SDP audio');
+  final lines = const LineSplitter().convert(sdp);
+  final candidates = <String>{
+    ...lines.where((l) => l.startsWith('a=candidate:')),
+    for (final c in extra)
+      if (c.startsWith('candidate:') && !c.contains(RegExp(r'[\r\n]'))) 'a=$c',
+  };
+  if (relay) {
+    candidates.removeWhere((c) => !c.contains(RegExp(r' typ relay(?: |$)')));
+    if (candidates.isEmpty) throw const FormatException('Relai belum siap');
+  }
+  lines.removeWhere((l) => l.startsWith('a=candidate:'));
+  final end = lines.indexOf('a=end-of-candidates');
+  lines.insertAll(end < 0 ? lines.length : end, candidates);
+  return '${lines.join("\r\n")}\r\n';
+}
+
 class Social extends ChangeNotifier {
   Social(this.online);
   final Online online;
-  Timer? _poll, _beat, _toast, _rejoin;
+  Timer? _poll, _beat, _rejoin;
   final _peers = <int, ({String id, RTCPeerConnection pc})>{};
   final _tracks = <int, MediaStreamTrack>{};
   final _timeouts = <int, Timer>{};
   final _connected = <int>{};
+  final _media = <int>{};
+  final _traffic = <int, ({int sent, int received, int stalled})>{};
+  final _relay = <int>{};
+  final _remoteMuted = <int>{};
+  Timer? _monitor;
+  bool get mediaReady => speaking && _media.isNotEmpty;
+  String get status {
+    if (muted) return 'Mikrofon dibisukan';
+    if (deafened) return 'Speaker dimatikan';
+    if (_peers.isEmpty) return 'Menunggu pemain ikut suara';
+    if (!mediaReady) {
+      return _connected.isEmpty
+          ? 'Menyambungkan suara…'
+          : 'Menunggu audio dua arah…';
+    }
+    if (_media.every(_remoteMuted.contains)) {
+      return 'Mikrofon pemain lain dibisukan';
+    }
+    return 'Suara dua arah • ${_media.length} dari ${_peers.length} pemain';
+  }
+
   MediaStream? _stream;
   String _session = '', message = '';
   int _cursor = 0, _epoch = 0, _call = 0;
@@ -169,20 +216,9 @@ class Social extends ChangeNotifier {
     });
   }
 
-  void _showVoiceStatus(String text) {
-    _toast?.cancel();
-    message = text;
-    _toast = Timer(const Duration(seconds: 4), () {
-      if (message == text) {
-        message = '';
-        notifyListeners();
-      }
-    });
-    notifyListeners();
-  }
-
   Future<void> join() async {
-    if (online.room?.public != false ||
+    if (online.room?.status != 'playing' ||
+        online.room?.kind == 'cup' ||
         !_active ||
         joining ||
         speaking ||
@@ -204,17 +240,23 @@ class Social extends ChangeNotifier {
           return;
         }
         // GameAudio tetap memegang fokus bersama untuk musik, efek dan WebRTC.
-        await Helper.setAndroidAudioConfiguration(
-          AndroidAudioConfiguration(
-            manageAudioFocus: false,
-            androidAudioMode: AndroidAudioMode.inCommunication,
-            androidAudioStreamType: AndroidAudioStreamType.voiceCall,
-            androidAudioAttributesUsageType:
-                AndroidAudioAttributesUsageType.voiceCommunication,
-            androidAudioAttributesContentType:
-                AndroidAudioAttributesContentType.speech,
-          ),
+        final config = AndroidAudioConfiguration(
+          manageAudioFocus: false,
+          androidAudioMode: AndroidAudioMode.inCommunication,
+          androidAudioStreamType: AndroidAudioStreamType.voiceCall,
+          androidAudioAttributesUsageType:
+              AndroidAudioAttributesUsageType.voiceCommunication,
+          androidAudioAttributesContentType:
+              AndroidAudioAttributesContentType.speech,
         );
+        // Konfigurasikan sebelum inisialisasi modul AudioRecord dan AudioTrack.
+        await WebRTC.initialize(
+          options: {
+            'androidAudioConfiguration': config.toMap(),
+            'androidUseHardwareAudioProcessing': false,
+          },
+        );
+        await Helper.setAndroidAudioConfiguration(config);
         if (gen != _call) return;
       }
       final stream = await navigator.mediaDevices.getUserMedia({
@@ -253,7 +295,13 @@ class Social extends ChangeNotifier {
         return;
       }
       joining = false;
-      _showVoiceStatus('Minta teman mengetuk ikon mikrofon untuk bergabung.');
+      notifyListeners();
+      _monitor = Timer.periodic(const Duration(seconds: 2), (_) {
+        for (final seat in _connected.toList()) {
+          final peer = _peers[seat];
+          if (peer != null) unawaited(_checkMedia(seat, peer.pc));
+        }
+      });
       _wake();
       int missed = 0;
       _beat = Timer.periodic(const Duration(seconds: 5), (_) async {
@@ -267,9 +315,14 @@ class Social extends ChangeNotifier {
           }
         }
       });
-    } catch (_) {
+    } catch (error) {
       if (gen == _call) {
-        message = 'Periksa izin mikrofon dan koneksi.';
+        message =
+            online.room?.public == true &&
+                error is ApiError &&
+                (error.status == 403 || error.status == 503)
+            ? 'Server belum mengaktifkan obrolan suara di Arena.'
+            : 'Periksa izin mikrofon dan koneksi.';
         leave();
       }
     }
@@ -283,12 +336,20 @@ class Social extends ChangeNotifier {
       // Poll yang berjalan bersamaan dengan join bisa berisi snapshot lama.
       return false;
     }
+    final mutedSeats = {
+      for (final v in voices)
+        if (v['muted'] == true) v['seat'] as int,
+    };
+    if (!setEquals(mutedSeats, _remoteMuted)) {
+      _remoteMuted
+        ..clear()
+        ..addAll(mutedSeats);
+      notifyListeners();
+    }
     for (final s in _peers.keys.toList()) {
       if (!voices.any((v) => v['seat'] == s && v['session'] == _peers[s]?.id)) {
         _remove(s);
-        if (_peers.isEmpty) {
-          _showVoiceStatus('Suara aktif. Tunggu teman bergabung.');
-        }
+        notifyListeners();
       }
     }
     for (final remote in voices) {
@@ -296,8 +357,21 @@ class Social extends ChangeNotifier {
       final seat = remote['seat'] as int;
       if (seat == mine) continue;
       if (_peers.containsKey(seat)) continue;
+      final servers = (data['rtc']['iceServers'] as List).cast<Json>();
+      final turn = servers.any(
+        (server) =>
+            server['credential'] is String &&
+            server['urls'].toString().contains(RegExp('turns?:')),
+      );
+      if (!turn && online.room!.public) {
+        message = 'Relai suara Arena belum tersedia.';
+        leave();
+        return false;
+      }
+      // Relai menghindari jalur langsung yang buntu di jaringan seluler.
       final pc = await createPeerConnection({
-        'iceServers': data['rtc']['iceServers'],
+        'iceServers': servers,
+        'iceTransportPolicy': turn ? 'relay' : 'all',
         'sdpSemantics': 'unified-plan',
       });
       if (gen != _call) {
@@ -305,22 +379,29 @@ class Social extends ChangeNotifier {
         await pc.dispose();
         return false;
       }
+      if (turn) _relay.add(seat);
       _peers[seat] = (id: remote['session'] as String, pc: pc);
+      message = '';
+      notifyListeners();
       _timeouts[seat] = Timer(const Duration(seconds: 20), () {
         if (_peers[seat]?.pc == pc && !_connected.contains(seat)) _retry(seat);
       });
-      pc.onTrack = (e) {
-        if (_peers[seat]?.pc == pc && e.track.kind == 'audio') {
-          _tracks[seat] = e.track..enabled = !deafened;
-          notifyListeners();
-        }
-      };
+      void receive(MediaStreamTrack track) {
+        if (_peers[seat]?.pc != pc || track.kind != 'audio') return;
+        _tracks[seat] = track..enabled = !deafened;
+        unawaited(Helper.setVolume(1.0, track).catchError((Object _) {}));
+        notifyListeners();
+      }
+
+      pc.onTrack = (e) => receive(e.track);
+      pc.onAddTrack = (_, track) => receive(track);
+      pc.onAddStream = (stream) => stream.getAudioTracks().forEach(receive);
       pc.onConnectionState = (s) {
         if (_peers[seat]?.pc != pc) return;
         if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           _timeouts.remove(seat)?.cancel();
           _connected.add(seat);
-          _showVoiceStatus('Suara terhubung • ${_connected.length} teman');
+          unawaited(_checkMedia(seat, pc));
           if (defaultTargetPlatform == TargetPlatform.android) {
             unawaited(
               Helper.setSpeakerphoneOnButPreferBluetooth()
@@ -334,6 +415,8 @@ class Social extends ChangeNotifier {
         } else if (s ==
             RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
           _connected.remove(seat);
+          _media.remove(seat);
+          notifyListeners();
           _timeouts[seat] ??= Timer(const Duration(seconds: 8), () {
             if (_peers[seat]?.pc == pc) _retry(seat);
           });
@@ -352,17 +435,59 @@ class Social extends ChangeNotifier {
     return true;
   }
 
+  Future<void> _checkMedia(int seat, RTCPeerConnection pc) async {
+    final old = _traffic[seat];
+    try {
+      final stats = await pc.getStats().timeout(
+        const Duration(milliseconds: 1700),
+      );
+      if (_peers[seat]?.pc != pc || !_connected.contains(seat)) return;
+      int packets(String type, String field) => stats
+          .where(
+            (r) =>
+                r.type == type &&
+                (r.values['kind'] ?? r.values['mediaType'] ?? 'audio') ==
+                    'audio',
+          )
+          .fold<int>(
+            0,
+            (total, r) => total + ((r.values[field] as num?)?.toInt() ?? 0),
+          );
+      final sent = packets('outbound-rtp', 'packetsSent');
+      final received = packets('inbound-rtp', 'packetsReceived');
+      final flowing =
+          sent > (old?.sent ?? 0) && received > (old?.received ?? 0);
+      final stalled = flowing ? 0 : (old?.stalled ?? 0) + 1;
+      _traffic[seat] = (sent: sent, received: received, stalled: stalled);
+      if (flowing && _media.add(seat)) {
+        message = '';
+        notifyListeners();
+      } else if (stalled >= 2 && _media.remove(seat)) {
+        notifyListeners();
+      }
+      if (stalled >= 5 && !muted && !deafened && !_remoteMuted.contains(seat)) {
+        _retry(seat);
+      }
+    } catch (_) {
+      // Kegagalan membaca statistik tidak boleh memutus audio aktif.
+      if (_peers[seat]?.pc == pc && _media.remove(seat)) notifyListeners();
+    }
+  }
+
   void _retry(int seat) {
     if (!_peers.containsKey(seat)) return;
     _remove(seat);
     message = 'Suara terputus. Mencoba menyambung kembali…';
     notifyListeners();
     // Kursi kecil mengajukan tawaran baru pada sinkronisasi berikutnya.
-    // Jika kita penerima terakhir, minta mereka mengulang tawaran dengan ID baru.
-    if (speaking && _peers.isEmpty && online.room!.seat > seat) {
+    // Penerima memerlukan sesi baru agar pengirim menawarkan ulang, juga pada tim.
+    if (speaking && online.room!.seat > seat) {
       final gen = _call;
       _rejoin ??= Timer(const Duration(seconds: 2), () async {
         if (gen != _call) return;
+        for (final other in _peers.keys.toList()) {
+          _remove(other);
+        }
         _session = const Uuid().v4();
         try {
           await _voice(true, join: true);
@@ -383,6 +508,17 @@ class Social extends ChangeNotifier {
     if (peer == null) return;
     final pc = peer.pc;
     final complete = Completer<void>();
+    final candidates = <String>{};
+    final relay = _relay.contains(seat);
+    pc.onIceCandidate = (e) {
+      if (e.candidate != null) candidates.add(e.candidate!);
+      if (relay &&
+          e.candidate?.contains(' typ relay') == true &&
+          !complete.isCompleted) {
+        // Satu kandidat TURN sudah cukup untuk memulai negosiasi audio.
+        complete.complete();
+      }
+    };
     pc.onIceGatheringState = (state) {
       if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
           !complete.isCompleted) {
@@ -410,7 +546,10 @@ class Social extends ChangeNotifier {
         'session': _session,
         'to': seat,
         'toSession': peer.id,
-        'description': {'type': local.type, 'sdp': local.sdp},
+        'description': {
+          'type': local.type,
+          'sdp': audioDescription(local.sdp!, candidates, relay: relay),
+        },
       });
     } catch (_) {
       if (_peers[seat] == peer) _retry(seat);
@@ -428,6 +567,11 @@ class Social extends ChangeNotifier {
 
   void toggleSpeaker() {
     deafened = !deafened;
+    if (!deafened && defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(
+        Helper.setSpeakerphoneOnButPreferBluetooth().catchError((Object _) {}),
+      );
+    }
     for (final t in _tracks.values) {
       t.enabled = !deafened;
     }
@@ -439,6 +583,9 @@ class Social extends ChangeNotifier {
     _tracks.remove(seat);
     _timeouts.remove(seat)?.cancel();
     _connected.remove(seat);
+    _traffic.remove(seat);
+    _media.remove(seat);
+    _relay.remove(seat);
     if (pc != null) {
       pc.close().then((_) => pc.dispose()).catchError((Object _) {});
     }
@@ -462,13 +609,12 @@ class Social extends ChangeNotifier {
 
   void leave() {
     _call++;
+    _monitor?.cancel();
+    _remoteMuted.clear();
     _beat?.cancel();
     _rejoin?.cancel();
     _rejoin = null;
-    _toast?.cancel();
-    if (message.startsWith('Suara ') || message.startsWith('Minta teman')) {
-      message = '';
-    }
+    if (message.startsWith('Suara ')) message = '';
     for (final seat in _peers.keys.toList()) {
       _remove(seat);
     }

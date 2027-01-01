@@ -4,8 +4,8 @@ set -Eeuo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 umask 022
-ZIP_SHA=2bc113aa8f59cf110f5fb5ce8b95cd1c3298118cb2e61d99c678db2a320597dc
-zip=/home/ubuntu/Arena-Rimba-9.0.0.zip
+ZIP_SHA=513afd5bad2d8e4e8f8e53afbb948d5f6cf9b81afc317776496520a8f3e9f777
+zip=/home/ubuntu/Arena-Rimba-9.0.3.zip
 domain=rimba.129-226-88-24.sslip.io
 public=129.226.88.24
 lan=172.22.0.3
@@ -22,7 +22,7 @@ verify_archive() {
 }
 render_site() {
     cat <<HTTP
-# Arena Rimba 9.0.0 - dikelola oleh pasang_arena.sh
+# Arena Rimba 9.0.3 - dikelola oleh pasang_arena.sh
 server {
     listen 80;
     server_name $domain;
@@ -66,7 +66,7 @@ check_ready() {
     local result
     for _ in {1..12}; do
         if result=$(curl --noproxy '*' --max-time 3 -fsS "$@" 2>/dev/null) &&
-            [[ $result == '{"arena":9,"turn":true}' ]]; then
+            [[ $result == '{"arena":9,"turn":true}' || $result == '{"arena":9,"turn":true,"publicVoice":true}' ]]; then
             echo "$result"
             return 0
         fi
@@ -111,7 +111,7 @@ configure() {
         install -d -m 0700 "$state"
         printf '%s\n' "$ZIP_SHA" > "$state/owner"
     fi
-    [[ $(cat "$state/owner") == "$ZIP_SHA" ]] || die 'Ada versi Arena lain di VPS.'
+    [[ $(cat "$state/owner") == "$ZIP_SHA" ]] || die 'Sudah ada pemasangan lama. Gunakan update_suara.ps1 untuk Arena 9.0.0.'
     if [[ -e $site || -L $link || -e $link ]]; then
         [[ ! -L $site && $(readlink "$link") == "$site" ]] && cmp -s "$site" "$state/active-site" ||
             die 'Konfigurasi situs telah diubah. Tidak ditimpa.'

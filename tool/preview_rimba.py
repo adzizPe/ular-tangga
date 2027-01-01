@@ -37,7 +37,9 @@ groups = [
     ]),
 ]
 # python tool/preview_rimba.py --pembaruan menghasilkan galeri uji terpisah.
-latest = "--pembaruan" in sys.argv
+voice = "--suara" in sys.argv
+latest = "--pembaruan" in sys.argv or voice
+spin = "--spin" in sys.argv
 if latest:
     out = root / "build/pratinjau-pembaruan.html"
     out.parent.mkdir(exist_ok=True)
@@ -46,8 +48,12 @@ if latest:
       ("badge-hadiah", "Tanda hadiah", "Spin gratis, misi baru selesai, dan Room Card yang bisa diklaim di Pengaturan."),
       ("misi-dibaca", "Setelah membaca Misi", "Titik Misi hilang sampai ada misi lain yang selesai."),
       ("pengingat", "Pengingat harian", "Aktifkan atau matikan ajakan bermain sekitar pukul 18.00 waktu setempat."),
-      ("rimba-spin", "Spin harian", "Putar roda untuk mendapatkan hadiah."),
-      ("rimba-hasil", "Selamat!", "Hasil putaran muncul di tengah layar."),
+      ("absen-1", "Absensi harian", "Ringkasan kehadiran dan hadiah hari ke-14."),
+      ("rimba-spin", "Spin harian", "Ikon koin, peti, serigala, dan tiket kembali menggunakan ilustrasi awal."),
+      ("spin-berhenti", "Petak 5 koin", "Peti di bawah penunjuk merah berisi 5 koin."),
+      ("rimba-hasil", "Selamat!", "Saldo bertambah dari 5 menjadi 10 koin."),
+      ("spin-zonk-roda", "Petak zonk", "Dua petak merah bergambar wajah sedih."),
+      ("spin-zonk", "Belum beruntung", "Putaran terpakai. Saldo, EXP, dan Koleksi tetap sama."),
       ("rimba-harian", "Misi harian", "Bonus satu Room Card masuk otomatis setelah kelima misi selesai."),
      ]),
      ("Main Online", [
@@ -57,10 +63,14 @@ if latest:
       ("konfirmasi-room", "Konfirmasi keluar", "Jika satu pemain keluar saat bermain, pertandingan berhenti untuk semua pemain."),
      ]),
      ("Obrolan suara", [
-      ("gabung-suara", "Gabung suara", "Setiap pemain memilih Gabung dan memberi izin mikrofon."),
-      ("mic-aktif", "Mikrofon aktif", "Kontrol suara tersedia di bawah kartu pemain. Musik dan efek permainan mengecil."),
+      ("akses-obrolan", "Pilihan awal", "Atur akses untuk Room Teman atau semua mode online."),
+      ("verifikasi-suara", "Verifikasi pengelola", "Tanggal lahir diperiksa di perangkat saat mengaktifkan atau memperluas akses."),
+      ("mic-arena", "Suara di Arena", "Di Cari Lawan dan Tim 2 vs 2, lawan yang bergabung juga dapat mendengar suaramu."),
+      ("gabung-suara", "Room Teman", "Setiap peserta memilih Gabung dan mengizinkan mikrofon."),
+      ("mic-aktif", "Menunggu pemain lain", "Kuning saat menunggu. Hijau saat paket audio mengalir dua arah."),
       ("mic-bisu", "Mikrofon dan speaker dibisukan", "Suara pemain dan mikrofon bisa dimatikan secara terpisah."),
-      ("pengaturan", "Izin suara", "Orang tua dapat mengatur izin obrolan di perangkat ini."),
+      ("kelola-suara", "Pengaturan", "Kelola obrolan suara tersedia setelah akses diaktifkan."),
+      ("cabut-suara", "Nonaktifkan obrolan", "Jika izin dicabut saat berbicara, obrolan langsung terputus."),
      ]),
      ("Koleksi", [
       ("koleksi-dadu", "Dadu", "Periksa keenam sisi sebelum membeli."),
@@ -70,11 +80,37 @@ if latest:
       ("koleksi-Efek", "Efek", "Pilih efek untuk dipakai dalam permainan."),
      ]),
      ("Pilihan mode lokal", [
-      ("rimba-mode", "Vs Komputer", "Pilih jumlah pemain dan mode permainan."),
+      ("rimba-mode", "Mode Klasik", "Gunakan panah atau geser untuk mengganti mode."),
+      ("pilih-blitz", "Mode Blitz", "Deskripsi ikut berubah saat kamu mengganti mode."),
       ("rimba-twin", "Dadu Kembar", "Contoh mode dengan dua dadu. Pilih satu hasil lemparan."),
       ("rimba-blitz", "Blitz", "Contoh mode dengan papan singkat berisi 36 petak."),
       ("rimba-power", "Power Up", "Contoh mode dengan satu kemampuan khusus untuk setiap karakter."),
      ]),
+    ]
+
+if voice:
+    groups = [group for group in groups if group[0] == "Obrolan suara"]
+    out = root / f"build/pratinjau-suara-{version}.html"
+if spin:
+    out = root / f"build/pratinjau-spin-{version}.html"
+    out.parent.mkdir(exist_ok=True)
+    groups = [
+        ("Spin Harian", [
+            ("rimba-spin", "Roda klasik", "Satu putaran gratis per hari. Saldo awal pada contoh ini 5 koin."),
+            ("putaran-2", "Peti berisi 5 koin", "Penunjuk berhenti di petak 5 koin. Saldo menjadi 10 koin."),
+            ("rimba-hasil", "Hadiah masuk", "Ikon peti dan jumlah koin sama dengan petak yang terpilih."),
+        ]),
+        ("Saat zonk", [
+            ("putaran-1", "Petak merah", "Dua petak zonk menggunakan ikon wajah sedih yang sama."),
+            ("spin-zonk", "Belum beruntung", "Saldo tetap 5 koin. Tidak ada suara kemenangan atau konfeti."),
+        ]),
+        ("Hadiah lainnya", [
+            ("putaran-7", "1 koin", "Saldo menjadi 6 koin."),
+            ("putaran-4", "2 koin", "Saldo menjadi 7 koin."),
+            ("putaran-6", "10 koin", "Peti terbesar membuat saldo menjadi 15 koin."),
+            ("putaran-3", "10 EXP", "Progres level di profil bertambah. Saldo koin tetap."),
+            ("putaran-0", "1 Room Card", "Satu tiket ditambahkan untuk membuat Room Teman."),
+        ]),
     ]
 
 parts = []
@@ -82,7 +118,7 @@ for section, cards in groups:
     parts.append(f'<section><h2>{section}</h2><div class="grid">')
     for key, title, text in cards:
         path = reference/"menu-lama.png" if key=="lama" else shots/f"rimba-{key}.png"
-        if latest or key in {"gabung-suara", "arena-teman", "arena-publik"}:
+        if latest or spin or key in {"gabung-suara", "arena-teman", "arena-publik"}:
             path = shots/f"{key}.png"
         src = "data:image/png;base64,"+base64.b64encode(path.read_bytes()).decode()
         parts.append(f'<button class="card"><img loading="lazy" alt="{html.escape(title)}" src="{src}"><b>{html.escape(title)}</b><span>{html.escape(text)}</span></button>')

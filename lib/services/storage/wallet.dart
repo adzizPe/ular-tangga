@@ -30,16 +30,55 @@ const cosmetics = {
   'c1': ('Nama pirus', 'Common', 20),
   'j1': ('Gelar Penjaga Kuil', 'Epic', 80),
 };
-const prizes = [
-  '1 Room Card',
-  'Dadu Kraken • 24 jam',
-  'Bingkai Aurora',
-  'Emote berkilau',
-  '1 Room Card',
-  'Dadu Phoenix Gerhana',
-  '100 koin',
-  'Koin',
+
+enum SpinReward {
+  zonk(),
+  oneCoin(coins: 1),
+  twoCoins(coins: 2),
+  fiveCoins(coins: 5),
+  tenCoins(coins: 10),
+  experience(xp: 10),
+  card(cards: 1);
+
+  const SpinReward({this.coins = 0, this.xp = 0, this.cards = 0});
+  final int coins, xp, cards;
+
+  String get label => switch (this) {
+    zonk => 'Zonk',
+    experience => '$xp EXP',
+    card => '$cards Room Card',
+    _ => '$coins koin',
+  };
+}
+
+// Urutan searah jarum jam. Putaran gratis dan video memakai tabel yang sama.
+const spinSlots = [
+  (reward: SpinReward.card, weight: 1),
+  (reward: SpinReward.zonk, weight: 15),
+  (reward: SpinReward.fiveCoins, weight: 5),
+  (reward: SpinReward.experience, weight: 10),
+  (reward: SpinReward.twoCoins, weight: 19),
+  (reward: SpinReward.zonk, weight: 15),
+  (reward: SpinReward.tenCoins, weight: 1),
+  (reward: SpinReward.oneCoin, weight: 34),
 ];
+
+class SpinResult {
+  const SpinResult(this.slot);
+  final int slot;
+  SpinReward get reward => spinSlots[slot].reward;
+
+  static SpinResult draw(Random rng) {
+    final total = spinSlots.fold<int>(0, (sum, s) => sum + s.weight);
+    var ticket = rng.nextInt(total);
+    for (final (i, sector) in spinSlots.indexed) {
+      ticket -= sector.weight;
+      if (ticket < 0) return SpinResult(i);
+    }
+    throw StateError('Bobot putaran tidak valid.');
+  }
+}
+
 const prices = {
   'card': 100,
   'b1': 25,
@@ -148,55 +187,20 @@ class Wallet extends ChangeNotifier {
 
   bool get freeSpin => this['spin'] < today;
   bool get bonusSpin => this['adSpin'] < today;
-  Future<({int slot, String label})?> spin({required bool bonus}) async {
-    final rng = Random.secure();
-    final slot = const [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      7,
-      7,
-      7,
-      7,
-      7,
-      1,
-      1,
-      0,
-      3,
-      4,
-      7,
-      7,
-    ][rng.nextInt(20)];
-    var label = prizes[slot];
+
+  Future<SpinResult?> spin({required bool bonus, Random? random}) async {
+    late SpinResult result;
     final ok = await _edit((n) {
       if (bonus ? freeSpin || !bonusSpin : !freeSpin) return false;
+      result = SpinResult.draw(random ?? Random.secure());
+      final reward = result.reward;
       n[bonus ? 'adSpin' : 'spin'] = today;
-      final item = {2: 'f1', 3: 'e1', 5: 'd3'}[slot];
-      if (slot == 0 || slot == 4) {
-        n['cards'] = cards + 1;
-      } else if (slot == 1 && !owns('d2')) {
-        n['tempUntil'] =
-            max(this['tempUntil'], DateTime.now().millisecondsSinceEpoch) +
-            86400000;
-      } else if (item != null && !owns(item)) {
-        n[item] = 1;
-      } else {
-        final amount = slot == 6
-            ? 100
-            : slot == 7
-            ? 5 * (1 + rng.nextInt(5))
-            : 25;
-        n['coins'] = coins + amount;
-        label = '$amount koin';
-      }
+      if (reward.cards > 0) n['cards'] = cards + reward.cards;
+      if (reward.coins > 0) n['coins'] = coins + reward.coins;
+      if (reward.xp > 0) n['xp'] = this['xp'] + reward.xp;
       return true;
     });
-    return ok ? (slot: slot, label: label) : null;
+    return ok ? result : null;
   }
 
   Future<bool> record(

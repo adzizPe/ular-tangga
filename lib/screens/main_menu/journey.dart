@@ -18,7 +18,7 @@ class ProfilePanel extends StatelessWidget {
           TextFormField(
             initialValue: name,
             maxLength: 18,
-            decoration: const InputDecoration(labelText: 'Nama samaran'),
+            decoration: const InputDecoration(labelText: 'Nickname'),
             onChanged: (v) => name = v,
           ),
           const Text(
@@ -54,7 +54,7 @@ class ProfilePanel extends StatelessWidget {
             if (ok) {
               Navigator.pop(ctx);
             } else {
-              notice(ctx, 'Periksa nama samaran dan coba lagi.');
+              notice(ctx, 'Periksa nickname dan coba lagi.');
             }
           }),
         ]),

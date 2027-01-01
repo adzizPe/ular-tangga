@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Siluet ular, dadu dan tangga untuk bilah status monokrom. -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:pathData="M14,9L17,2 M19,11L22,4 M16,5L20.5,7 M14.5,8L19,10"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M6,19C0,16 -1,6 5,4C6,0 12,1 13,5Q13,9 7,7C2,8 5,14 6,14Z
+        M8,4a1,1 0,1 0,2 0a1,1 0,1 0,-2 0Z
+        M7,13Q7,11 9,11H17Q19,11 19,13V19Q19,22 16,22H10Q7,22 7,19Z
+        M9,14a1,1 0,1 0,2 0a1,1 0,1 0,-2 0Z
+        M12,16.5a1,1 0,1 0,2 0a1,1 0,1 0,-2 0Z
+        M15,19a1,1 0,1 0,2 0a1,1 0,1 0,-2 0Z"/>
+</vector>

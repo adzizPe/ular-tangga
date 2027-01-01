@@ -26,7 +26,7 @@ internal object ReminderPlan {
         coins < day && !attendanceComplete ->
             "Ayo absen di Ular Tangga!" to "Masuk hari ini untuk mendapatkan 5 koin dan melanjutkan absensimu."
         coins < day -> "Bonus harianmu sudah siap!" to "Ayo main Ular Tangga lagi dan dapatkan 5 koin hari ini."
-        spin < day -> "Spin gratis menunggumu!" to "Putar roda di menu Spin dan lihat hadiahmu hari ini."
+        spin < day -> "Spin gratis menunggumu!" to "Coba keberuntunganmu di Spin Harian."
         card < day -> "Room Card gratis hari ini" to "Klaim 1 Room Card di Pengaturan dan ajak teman bermain."
         else -> "Siap lempar dadu lagi?" to "Ayo main satu ronde Ular Tangga. Siapa yang sampai di finis duluan?"
     }

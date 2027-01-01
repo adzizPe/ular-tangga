@@ -8,7 +8,8 @@ import 'shop.dart';
 import 'rimba_art.dart';
 
 class DailySpin extends StatefulWidget {
-  const DailySpin(this.ads, {super.key});
+  const DailySpin(this.ads, {super.key, this.random});
+  final math.Random? random;
   final Ads ads;
   @override
   State<DailySpin> createState() => _SpinState();
@@ -18,13 +19,15 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
   Wallet get w => widget.ads.sound.settings.wallet;
   bool busy = false, showingPrize = false;
   String message = '';
-  late final wheel = AnimationController.unbounded(vsync: this)
-    ..addListener(_tick);
+  late final wheel = AnimationController.unbounded(
+    vsync: this,
+    value: .5 / spinSlots.length,
+  )..addListener(_tick);
   int _sector = 0;
   bool _quiet = false;
 
   void _tick() {
-    final sector = (wheel.value * 8).floor();
+    final sector = (wheel.value * spinSlots.length).floor();
     if (_sector == sector) return;
     // Jangan membunyikan ulang sektor yang terlewat saat satu frame terlambat.
     _sector = sector;
@@ -58,7 +61,7 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
         return;
       }
     }
-    final result = await w.spin(bonus: bonus);
+    final result = await w.spin(bonus: bonus, random: widget.random);
     if (!mounted) return;
     if (result == null) {
       setState(() {
@@ -70,7 +73,8 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
     _quiet =
         MediaQuery.disableAnimationsOf(context) ||
         widget.ads.sound.settings.light;
-    final target = wheel.value.ceil() + 5 - (result.slot + .5) / 8;
+    final remaining = (-spinCenter(result.slot) - wheel.value) % 1;
+    final target = wheel.value + 4 + remaining;
     try {
       await wheel
           .animateTo(
@@ -84,11 +88,12 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
     }
     if (!mounted) return;
     setState(() => showingPrize = true);
-    widget.ads.sound.play('confetti-pop-sound');
-    await dialog<void>(
-      context,
-      _SpinPrize(result.slot, result.label, _quiet, w['animal']),
-    );
+    if (!_quiet) await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+    if (result.reward != SpinReward.zonk) {
+      widget.ads.sound.play('confetti-pop-sound');
+    }
+    await dialog<void>(context, _SpinPrize(result.reward, _quiet));
     if (mounted) {
       setState(() {
         busy = false;
@@ -103,43 +108,42 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
     child: Panel('Spin Harian', [
       balance(w),
       AspectRatio(
-        aspectRatio: .82,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: FittedBox(
-                fit: BoxFit.fill,
-                child: SizedBox(
-                  width: 620,
-                  height: 765,
+        aspectRatio: 620 / 765,
+        child: FittedBox(
+          child: SizedBox(
+            width: 620,
+            height: 765,
+            child: Stack(
+              children: [
+                Positioned.fill(
                   child: sprite('harian', 3, 159, 620, 765, round: 40),
                 ),
-              ),
-            ),
-            Positioned.fill(
-              child: Align(
-                alignment: const Alignment(0, .744),
-                child: FractionallySizedBox(
-                  widthFactor: .82,
+                Positioned(
+                  left: 56,
+                  top: 221,
+                  width: 508,
+                  height: 508,
                   child: RotationTransition(
                     turns: wheel,
-                    child: sprite('harian', 59, 380, 508, 508, oval: true),
+                    child: RepaintBoundary(child: _PrizeWheel(wheel)),
                   ),
                 ),
-              ),
-            ),
-            const Positioned.fill(
-              child: Align(
-                alignment: Alignment(0, -.5),
-                child: Icon(
-                  Icons.arrow_drop_down_rounded,
-                  color: Color(0xffffd651),
-                  size: 64,
+                Positioned(
+                  left: 253,
+                  top: 418,
+                  width: 114,
+                  height: 114,
+                  child: sprite('harian', 256, 577, 114, 114, oval: true),
                 ),
-              ),
+                // Penunjuk merah dari ilustrasi asli tetap diam saat roda berputar.
+                Positioned(
+                  left: 276,
+                  top: 151,
+                  child: _AtlasIcon.pointer.image,
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       if (message.isNotEmpty)
@@ -157,62 +161,273 @@ class _SpinState extends State<DailySpin> with SingleTickerProviderStateMixin {
         icon: w.freeSpin ? Icons.rotate_right : Icons.ondemand_video,
       ),
       gap,
-      const Text(
-        '1 putaran gratis setiap hari. Video bonus opsional memberi 1 putaran tambahan. Hadiah hanya berlaku di game.',
+      Text(
+        w.freeSpin
+            ? 'Gratis sekali sehari. Peluang tiap petak berbeda, termasuk zonk.'
+            : w.bonusSpin
+            ? 'Tonton satu video sampai selesai untuk 1 putaran tambahan. Hasil acak dan bisa zonk.'
+            : 'Semua putaran hari ini sudah digunakan.',
         textAlign: TextAlign.center,
       ),
     ], close: !busy),
   );
 }
 
+// Nol berada tepat di atas. Sektor dan animasi memakai sudut pusat yang sama.
+double spinCenter(int slot) => (slot + .5) / spinSlots.length;
+
+class _PrizeWheel extends StatelessWidget {
+  const _PrizeWheel(this.wheel);
+  final Animation<double> wheel;
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: const _Sectors(),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final (i, slot) in spinSlots.indexed)
+          Transform.rotate(
+            angle: 2 * math.pi * spinCenter(i),
+            child: Align(
+              alignment: const Alignment(0, -.83),
+              child: FractionallySizedBox(
+                widthFactor: .17,
+                heightFactor: .185,
+                child: AnimatedBuilder(
+                  animation: wheel,
+                  builder: (_, child) => Transform.rotate(
+                    angle: -2 * math.pi * (wheel.value + spinCenter(i)),
+                    child: child,
+                  ),
+                  child: RepaintBoundary(
+                    child: _PrizeIcon(slot.reward, key: ValueKey('sector-$i')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Sectors extends CustomPainter {
+  const _Sectors();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const colors = [
+      Color(0xff008e70),
+      Color(0xffda1f4f),
+      Color(0xff008366),
+      Color(0xff9635b0),
+    ];
+    final step = 2 * math.pi / spinSlots.length;
+    for (int i = 0; i < spinSlots.length; i++) {
+      final color = colors[i % colors.length];
+      final fill = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Color.lerp(color, Colors.black, .50)!,
+            color,
+            Color.lerp(color, Colors.black, .48)!,
+          ],
+          stops: const [0, .65, 1],
+        ).createShader(rect);
+      final start = i * step - math.pi / 2;
+      canvas.drawArc(rect, start, step, true, fill);
+    }
+    for (final (color, width) in const [
+      (Color(0x990f0400), 10.0),
+      (Color(0xffc87a12), 6.0),
+      (Color(0xffffdf89), 3.0),
+    ]) {
+      final stroke = Paint()
+        ..color = color
+        ..strokeWidth = width
+        ..style = PaintingStyle.stroke;
+      for (var i = 0; i < spinSlots.length; i++) {
+        canvas.drawLine(
+          center,
+          center + Offset.fromDirection(i * step - math.pi / 2, radius),
+          stroke,
+        );
+      }
+      canvas.drawCircle(center, radius - 1, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sectors oldDelegate) => false;
+}
+
+// Siluet dalam koordinat asli harian.png. Gunakan gambar yang sama pada
+// roda dan hasil tanpa membawa warna petak atau hadiah di sebelahnya.
+enum _AtlasIcon {
+  pointer,
+  card,
+  coins,
+  chest,
+  wolf;
+
+  Path get outline => switch (this) {
+    pointer =>
+      Path()
+        ..moveTo(279, 310)
+        ..lineTo(345, 310)
+        ..lineTo(345, 347)
+        ..lineTo(315, 404)
+        ..lineTo(310, 404)
+        ..lineTo(279, 345)
+        ..close(),
+    card =>
+      Path()
+        ..moveTo(339, 444)
+        ..lineTo(422, 411)
+        ..lineTo(438, 422)
+        ..lineTo(453, 458)
+        ..lineTo(447, 477)
+        ..lineTo(365, 509)
+        ..lineTo(347, 498)
+        ..lineTo(332, 462)
+        ..close(),
+    coins =>
+      Path()
+        ..moveTo(181, 457)
+        ..quadraticBezierTo(184, 444, 210, 442)
+        ..lineTo(211, 428)
+        ..cubicTo(215, 410, 268, 409, 270, 429)
+        ..lineTo(271, 443)
+        ..cubicTo(313, 454, 297, 519, 248, 500)
+        ..lineTo(237, 492)
+        ..quadraticBezierTo(187, 503, 181, 480)
+        ..close(),
+    chest =>
+      Path()
+        ..moveTo(86, 560)
+        ..quadraticBezierTo(85, 520, 111, 519)
+        ..lineTo(176, 512)
+        ..quadraticBezierTo(202, 512, 203, 559)
+        ..lineTo(198, 562)
+        ..lineTo(198, 602)
+        ..lineTo(128, 617)
+        ..lineTo(91, 602)
+        ..lineTo(91, 562)
+        ..close(),
+    wolf =>
+      Path()
+        ..moveTo(345, 745)
+        ..lineTo(368, 758)
+        ..lineTo(387, 758)
+        ..lineTo(406, 745)
+        ..lineTo(419, 783)
+        ..lineTo(431, 811)
+        ..lineTo(418, 830)
+        ..quadraticBezierTo(386, 893, 337, 844)
+        ..lineTo(322, 813)
+        ..lineTo(335, 785)
+        ..close(),
+  };
+
+  Widget get image {
+    final path = outline;
+    final box = path.getBounds();
+    return SizedBox.fromSize(
+      size: box.size,
+      child: ClipPath(
+        clipper: _AtlasClip(this),
+        child: sprite('harian', box.left, box.top, box.width, box.height),
+      ),
+    );
+  }
+}
+
+class _AtlasClip extends CustomClipper<Path> {
+  const _AtlasClip(this.icon);
+  final _AtlasIcon icon;
+  @override
+  Path getClip(Size size) {
+    final path = icon.outline;
+    return path.shift(-path.getBounds().topLeft);
+  }
+
+  @override
+  bool shouldReclip(_AtlasClip oldClipper) => icon != oldClipper.icon;
+}
+
+class _PrizeIcon extends StatelessWidget {
+  const _PrizeIcon(this.reward, {super.key, this.onWheel = true});
+  final SpinReward reward;
+  final bool onWheel;
+  @override
+  Widget build(BuildContext context) {
+    final image = switch (reward) {
+      SpinReward.zonk => art('emoji/emote-sedih', width: 108),
+      SpinReward.card => _AtlasIcon.card.image,
+      SpinReward.experience => _AtlasIcon.wolf.image,
+      SpinReward.fiveCoins || SpinReward.tenCoins => _AtlasIcon.chest.image,
+      _ => _AtlasIcon.coins.image,
+    };
+    final picture = FittedBox(child: image);
+    if (!onWheel) return picture;
+    return Semantics(
+      label: reward.label,
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          Expanded(child: picture),
+          SizedBox(
+            height: 27,
+            child: label(
+              reward == SpinReward.card ? 'Room Card' : reward.label,
+              style: titleStyle.copyWith(
+                fontSize: 29,
+                shadows: const [
+                  Shadow(
+                    color: Colors.black,
+                    offset: Offset(1, 2),
+                    blurRadius: 3,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SpinPrize extends StatelessWidget {
-  const _SpinPrize(this.slot, this.prize, this.light, this.animal);
-  final int animal;
-  final int slot;
-  final String prize;
+  const _SpinPrize(this.reward, this.light);
+  final SpinReward reward;
   final bool light;
 
   @override
   Widget build(BuildContext context) {
-    final coins = prize.endsWith(' koin');
-    final duplicate = coins && slot != 6 && slot != 7;
-    final image = coins
-        ? sprite('harian', 166, 410, 146, 120, oval: true)
-        : switch (slot) {
-            0 || 4 => art('store/card', width: 90),
-            1 => art('store/d2-6', width: 86),
-            2 => DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: pine,
-                border: Border.all(color: sea, width: 4),
-                boxShadow: const [BoxShadow(color: sea, blurRadius: 15)],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: avatar(animal, 76),
-              ),
-            ),
-            3 => art('emoji/emote-keren', width: 90),
-            _ => art('store/d3-6', width: 86),
-          };
-    final detail = duplicate
-        ? 'Kamu sudah memiliki ${slot == 1 ? "Dadu Kraken" : prizes[slot]}. Hadiah diganti dengan koin.'
-        : coins || slot == 0 || slot == 4
-        ? 'Hadiah sudah masuk ke saldo.'
-        : slot == 1
-        ? 'Masa aktif dadu Kraken bertambah 24 jam.'
-        : slot == 5
-        ? 'Dadu permanen ini tersimpan di Koleksi.'
-        : 'Hadiah tersimpan di Koleksi.';
-    return Panel('Selamat!', [
+    final won = reward != SpinReward.zonk;
+    final image = _PrizeIcon(
+      reward,
+      onWheel: false,
+      key: const ValueKey('prize-icon'),
+    );
+    final detail = switch (reward) {
+      SpinReward.zonk => 'Kali ini kamu belum mendapat hadiah.',
+      SpinReward.card => 'Room Card sudah ditambahkan ke saldo.',
+      SpinReward.experience => 'EXP sudah ditambahkan ke profilmu.',
+      _ => 'Koin sudah masuk ke saldo.',
+    };
+    return Panel(won ? 'Selamat!' : 'Belum beruntung', [
       SizedBox(
         height: 180,
         child: Stack(
           alignment: Alignment.center,
           children: [
-            const Positioned.fill(child: CustomPaint(painter: _Sunburst())),
-            if (!light)
+            if (won)
+              const Positioned.fill(child: CustomPaint(painter: _Sunburst())),
+            if (won && !light)
               Positioned.fill(
                 child: RepaintBoundary(
                   child: Image.asset(confetti, fit: BoxFit.cover),
@@ -241,18 +456,20 @@ class _SpinPrize extends StatelessWidget {
               builder: (_, scale, child) =>
                   Transform.scale(scale: scale, child: child),
             ),
-            if (!light) const Glints(),
-            const Align(
-              alignment: Alignment(0, -.95),
-              child: Icon(Icons.star_rounded, size: 40, color: gold),
-            ),
+            if (won && !light) const Glints(),
+            if (won)
+              const Align(
+                alignment: Alignment(0, -.95),
+                child: Icon(Icons.star_rounded, size: 40, color: gold),
+              ),
           ],
         ),
       ),
       Semantics(
+        key: const ValueKey('prize-label'),
         liveRegion: true,
         child: label(
-          prize,
+          reward.label,
           style: titleStyle.copyWith(color: gold, fontSize: 26),
         ),
       ),

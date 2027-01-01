@@ -1,12 +1,16 @@
-# Arena Ular Tangga 9.0.0
+# Arena Ular Tangga 9.0.3
 
 Paket untuk administrator VPS 129.226.88.24. Konfigurasi disiapkan secara lokal. Belum ada perubahan pada VPS.
+
+## Pembaruan dari Arena 9.0.0
+
+Di PowerShell laptop, jalankan `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\update_suara.ps1` ketika tidak ada pertandingan aktif. Gunakan sandi hanya melalui SSH atau sudo. Opsi `-PeriksaSaja` menyiapkan skrip tanpa mengunggahnya. Skrip memeriksa kecocokan dua modul lama, menyimpannya di direktori cadangan pada VPS, memperbarui modul dan memulai ulang layanan rimba. Jika pemeriksaan lokal gagal, skrip memulihkan modul lama. SQLite, Nginx, kunci TURN dan layanan lain tidak diubah. Pastikan endpoint health menampilkan `publicVoice` dan `turn` bernilai benar sebelum mendistribusikan pembaruan. Uji dengan dua HP yang memakai jaringan berbeda.
 
 ## Cara pemain masuk
 
 Aplikasi memeriksa `https://rimba.129-226-88-24.sslip.io/api/games/snakes/health` dengan batas dua detik. Domain bawaan tersebut mengarah ke 129.226.88.24. Setelah HTTPS dan layanan aktif, tutup lalu buka Main Online. Pemain tidak perlu mengisi alamat. Untuk mengganti host pada build berikutnya, gunakan `--dart-define=RIMBA_ORIGIN=https://arena.domainstudio.id` saat membangun AAB, siapkan DNS, TLS dan nama virtual host yang sama. Gunakan domain milik studio untuk jangka panjang.
 
-- **Cari Lawan** memasangkan dua pemain secara otomatis. **Tim 2 vs 2** menunggu empat pemain. Keduanya gratis tanpa kode, Room Card atau mikrofon. Tidak ada bot pengisi antrean.
+- **Cari Lawan** memasangkan dua pemain secara otomatis. **Tim 2 vs 2** menunggu empat pemain. Keduanya gratis tanpa kode dan tanpa Room Card. Obrolan suara opsional tersedia melalui TURN. Tidak ada bot pengisi antrean.
 - **Buat Room** memakai satu Room Card milik tuan rumah ketika permainan dimulai. Tamu memilih Join Room dan mengisi kode delapan digit serta sandi 1–4 digit. Tuan rumah boleh keluar dari lobi tanpa biaya. Semua pemain harus terhubung ke layanan yang sama. Selama Arena belum aktif, room teman masih memakai layanan Cloudflare lama. Sesi lama yang tersimpan tetap mengikuti server asal sampai ditinggalkan.
 - **Turnamen** memakai sistem gugur 8, 16 atau 32 peserta. Satu kesempatan setiap pekan mulai Senin 00.00 WIB. Tetap di antrean sampai penuh. Setelah menang, buka Turnamen dan tekan Daftar / Lanjutkan. Pemain baru yang terputus diberi dua menit untuk tersambung lagi setelah pertandingan dimulai. Jika lawan keluar saat laga, periksa status bagan di Rank. Juara mendapat 100 koin dan bingkai. Poin musim dari server diperbarui saat membuka Rank dan setelah kemenangan normal.
 - Nama samaran dan peringkat ditautkan ke akun anonim dengan kredensial acak di penyimpanan aman Android. Tidak ada email atau sandi login. Belum ada pemulihan akun lintas perangkat. EXP, saldo, kosmetik, hadiah, validasi Room Card dan progres bab ada di perangkat. Data ini dapat hilang saat data aplikasi dihapus. Untuk kompetisi berhadiah bernilai nyata, pindahkan ekonomi dan pemeriksaan hak milik ke server terlebih dahulu.
@@ -27,7 +31,7 @@ sudo apt-get install nginx certbot python3-certbot-nginx coturn unzip openssl
 /usr/bin/node -e "require('node:sqlite')"
 sudo useradd --system --home-dir /var/lib/rimba --shell /usr/sbin/nologin rimba
 sudo mkdir -p /opt/azurium
-sudo unzip -n Arena-Rimba-9.0.0.zip -d /opt/azurium
+sudo unzip -n Arena-Rimba-9.0.3.zip -d /opt/azurium
 cd /opt/azurium/server
 sudo npm ci --ignore-scripts
 npm test
@@ -58,7 +62,7 @@ sudo certbot renew --dry-run
 curl -fsS https://rimba.129-226-88-24.sslip.io/api/games/snakes/health
 ```
 
-Respons yang diharapkan ialah `{"arena":9,"turn":true}`. Nilai turn menunjukkan adanya konfigurasi kredensial. Uji suara di HP tetap diperlukan.
+Respons yang diharapkan ialah `{"arena":9,"turn":true,"publicVoice":true}`. Nilai turn menunjukkan adanya konfigurasi kredensial. Uji suara di HP tetap diperlukan.
 
 ## Pemeriksaan penerimaan
 

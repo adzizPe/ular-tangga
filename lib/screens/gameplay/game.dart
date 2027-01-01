@@ -15,6 +15,7 @@ import '../../services/storage/settings.dart';
 import '../../widgets/player_card.dart';
 import '../../widgets/rimba.dart';
 import '../settings/preferences.dart';
+import '../settings/voice_access.dart';
 import '../victory/victory.dart';
 
 class Game extends StatefulWidget {
@@ -135,6 +136,7 @@ class _GameState extends State<Game>
     online?.onRoll = _receive;
     social?.react = _react;
     social?.addListener(_socialChanged);
+    if (social != null) settings.addListener(_voiceAccessChanged);
     if (online != null && game.winner != null) _record(game);
     _schedule();
   }
@@ -444,6 +446,7 @@ class _GameState extends State<Game>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (social != null) settings.removeListener(_voiceAccessChanged);
     online?.onRoll = null;
     social?.react = null;
     social?.removeListener(_socialChanged);
@@ -563,7 +566,15 @@ class _GameState extends State<Game>
   }
 
   bool _requestingVoice = false;
+  void _voiceAccessChanged() {
+    final s = social;
+    if (s == null || (!s.speaking && !s.joining)) return;
+    if (!settings.allowsVoice(public: online?.room?.public ?? true)) s.leave();
+  }
+
   Future<void> _voice() async {
+    final room = online?.room;
+    if (room == null || room.status != 'playing') return;
     final s = social!;
     if (s.speaking) {
       s.toggleMic();
@@ -572,32 +583,38 @@ class _GameState extends State<Game>
     if (_requestingVoice || s.joining || leaving) return;
     _requestingVoice = true;
     try {
-      final permission = settings.roomVoice
-          ? 'Izinkan mikrofon untuk mulai bicara.'
-          : 'Minta orang tua mengizinkan suara sekali lewat kunci layar HP.';
+      bool canJoin() =>
+          mounted &&
+          !leaving &&
+          game.winner == null &&
+          room.code == online?.room?.code &&
+          room.matchId == online?.room?.matchId &&
+          room.kind == online?.room?.kind &&
+          online?.room?.status == 'playing' &&
+          settings.allowsVoice(public: room.public);
+      if (!settings.allowsVoice(public: room.public)) {
+        final previous = settings.voiceAccess;
+        await manageVoice(context, settings);
+        if (mounted &&
+            room.public &&
+            previous == VoiceAccess.off &&
+            settings.voiceAccess == VoiceAccess.friends) {
+          notice(context, 'Obrolan hanya diaktifkan untuk Room Teman.');
+        }
+        if (!canJoin()) return;
+      }
+      final who = room.public
+          ? 'Semua pemain yang ikut obrolan bisa mendengarmu, termasuk lawan yang belum kamu kenal.'
+          : 'Pemain yang ikut obrolan di room ini bisa mendengarmu.';
+      if (!mounted) return;
       final ok = await confirm(
         context,
         'Gabung suara?',
-        'Teman yang ikut obrolan bisa mendengarmu. Jangan bagikan alamat, nomor HP, atau sandi.\n\n$permission',
+        '$who Jangan bagikan alamat, nomor HP, atau sandi. '
+            'Keluar dari obrolan jika merasa tidak nyaman.',
         'Gabung',
       );
-      if (!mounted ||
-          !ok ||
-          !await approveRoomVoice(context, ads) ||
-          !mounted) {
-        return;
-      }
-      // Android bisa mengembalikan hasil verifikasi sebelum aplikasi aktif lagi.
-      for (var i = 0; i < 50 && (!foreground || !online!.connected); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        if (!mounted) return;
-      }
-      if (!settings.roomVoice ||
-          !foreground ||
-          leaving ||
-          game.winner != null) {
-        return;
-      }
+      if (!mounted || !ok || !foreground || !canJoin()) return;
       if (!online!.connected) {
         notice(context, 'Room belum tersambung. Coba lagi setelah terhubung.');
         return;
@@ -817,7 +834,7 @@ class _GameState extends State<Game>
 
   Widget _voiceControls() {
     final s = social;
-    if (s == null || online?.room?.public == true) {
+    if (s == null || online?.room?.kind == 'cup' || game.winner != null) {
       return const SizedBox.shrink();
     }
     return DecoratedBox(
@@ -825,7 +842,7 @@ class _GameState extends State<Game>
         borderRadius: BorderRadius.circular(28),
         color: const Color(0xf008332b),
         border: Border.all(
-          color: s.speaking && !s.muted
+          color: s.mediaReady && !s.muted
               ? const Color(0xff95e49a)
               : const Color(0xccd6b773),
         ),
@@ -846,8 +863,10 @@ class _GameState extends State<Game>
                   )
                 : Icon(
                     !s.speaking || s.muted ? Icons.mic_off : Icons.mic,
-                    color: s.speaking && !s.muted
+                    color: s.mediaReady && !s.muted
                         ? Colors.lightGreenAccent
+                        : s.speaking && !s.muted
+                        ? gold
                         : cream,
                   ),
             s.joining ? null : _voice,
@@ -972,6 +991,26 @@ class _GameState extends State<Game>
                     const SizedBox(height: 8),
                     _cardRow(rows.bottom, short: short),
                     _voiceControls(),
+                    if (social?.speaking == true)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: pine,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 2,
+                          ),
+                          child: label(
+                            social!.status,
+                            style: strong.copyWith(
+                              fontSize: 13,
+                              color: social!.mediaReady ? cream : gold,
+                            ),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                   ],
                 );

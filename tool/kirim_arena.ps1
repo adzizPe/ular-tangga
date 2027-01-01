@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $alamat = '129.226.88.24'
-$nama = 'Arena-Rimba-9.0.0.zip'
+$nama = 'Arena-Rimba-9.0.3.zip'
 $folder = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\releases'
 $arsip = Join-Path $folder $nama
 $scp = (Get-Command -Name scp.exe -CommandType Application -ErrorAction Stop).Source

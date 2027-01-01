@@ -192,7 +192,9 @@ class _MenuState extends State<Menu> {
       state = saved;
     } else {
       int count = saved?.positions.length ?? 2;
-      var variant = Variant.classic;
+      var variant = saved != null && saved.winner == null
+          ? saved.variant
+          : Variant.classic;
       state = await dialog<MatchState>(
         context,
         StatefulBuilder(
@@ -209,23 +211,14 @@ class _MenuState extends State<Menu> {
                 }),
               ),
               gap,
-              DropdownButton<Variant>(
-                value: variant,
-                isExpanded: true,
-                dropdownColor: pine,
-                items: [
-                  for (final v in Variant.values)
-                    DropdownMenuItem(
-                      value: v,
-                      child: Text(v.label, style: strong),
-                    ),
-                ],
-                onChanged: (v) => refresh(() {
-                  variant = v!;
+
+              _ModePicker(
+                variant,
+                (v) => refresh(() {
+                  variant = v;
                   if (v == Variant.team) count = 4;
                 }),
               ),
-              Text(variant.info, textAlign: TextAlign.center),
               if (mode == Mode.cpu) ...[
                 gap,
                 Text(
@@ -236,7 +229,7 @@ class _MenuState extends State<Menu> {
               if (saved != null && saved.rolls > 0 && saved.winner == null) ...[
                 gap,
                 GameButton(
-                  'Lanjutkan • ${saved.positions.length} pemain',
+                  'Lanjutkan • ${saved.variant.label} • ${saved.positions.length}P',
                   () => Navigator.pop(ctx, saved),
                   icon: Icons.play_arrow,
                 ),
@@ -769,4 +762,124 @@ class _MenuState extends State<Menu> {
       },
     ),
   );
+}
+
+class _ModePicker extends StatelessWidget {
+  const _ModePicker(this.value, this.choose);
+  final Variant value;
+  final ValueChanged<Variant> choose;
+  void step(int delta) =>
+      choose(Variant.values[(value.index + delta) % Variant.values.length]);
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (value) {
+      Variant.classic => Icons.casino_rounded,
+      Variant.chaos => Icons.cyclone,
+      Variant.blitz => Icons.bolt_rounded,
+      Variant.power => Icons.auto_awesome,
+      Variant.survival => Icons.local_fire_department_rounded,
+      Variant.twin => Icons.filter_2_rounded,
+      Variant.team => Icons.groups_rounded,
+    };
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (e) {
+        final speed = e.primaryVelocity ?? 0;
+        if (speed.abs() > 80) step(speed < 0 ? 1 : -1);
+      },
+      child: trim(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Column(
+            children: [
+              Text('Mode:', style: strong.copyWith(color: gold, fontSize: 14)),
+              Row(
+                children: [
+                  for (final direction in [-1, 1]) ...[
+                    if (direction == 1)
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(icon, size: 23, color: gold),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: label(
+                                      value.label,
+                                      style: titleStyle.copyWith(fontSize: 23),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (value == Variant.classic)
+                                Text(
+                                  '(mode biasa)',
+                                  style: strong.copyWith(
+                                    fontSize: 14,
+                                    color: gold,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    toolButton(
+                      direction < 0 ? 'Mode sebelumnya' : 'Mode berikutnya',
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: pine,
+                          border: Border.all(color: gold),
+                        ),
+                        child: Icon(
+                          direction < 0
+                              ? Icons.chevron_left_rounded
+                              : Icons.chevron_right_rounded,
+                          color: gold,
+                          size: 30,
+                        ),
+                      ),
+                      () => step(direction),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final v in Variant.values)
+                    Container(
+                      width: v == value ? 18 : 5,
+                      height: 5,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: v == value ? gold : Colors.white38,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 2),
+                child: Text(
+                  value.info,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+        ),
+        radius: 18,
+        outline: 1.5,
+        tint: const Color(0xff0d483d),
+      ),
+    );
+  }
 }

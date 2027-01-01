@@ -1,3 +1,3 @@
 <id-ID>
-Perbarui game, buka menu dan izinkan notifikasi. Pastikan titik merah terlihat utuh pada Spin, Misi dan Pengaturan, lalu hilang setelah digunakan atau dibaca. Uji pengingat sekitar pukul 18.00 waktu HP saat game ditutup, setelah HP dimulai ulang dan saat pengingat dimatikan. Laporkan kendala ke azuriumstudio@gmail.com.
+Uji obrolan suara di dua HP tanpa membuka kunci layar. Coba akses khusus Room Teman dan semua mode online. Pastikan mikrofon tetap mati sebelum memilih Gabung, izin Android tetap berlaku dan pilihan akses tersimpan setelah game dibuka ulang. Cabut akses saat mengobrol dan periksa apakah suara langsung terputus.
 </id-ID>

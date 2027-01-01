@@ -1,36 +1,12 @@
 import 'package:flutter/services.dart';
 import '../../services/storage/wallet.dart';
-import '../../services/audio/sound.dart';
+import '../../services/storage/settings.dart';
+import 'voice_access.dart';
 import 'package:flutter/material.dart';
 import '../../ads/ads.dart';
 import '../main_menu/shop.dart';
 import '../../core/assets/art.dart';
 import '../../widgets/rimba.dart';
-
-Future<bool> approveRoomVoice(BuildContext context, Ads ads) async {
-  final settings = ads.sound.settings;
-  if (settings.roomVoice) return true;
-  try {
-    final ok = await Sound.channel.invokeMethod<bool>('approveVoice');
-    if (!context.mounted || ok != true) return false;
-    await settings.change('roomVoice', true);
-    return true;
-  } on PlatformException catch (e) {
-    if (context.mounted) {
-      notice(
-        context,
-        e.code == 'NO_LOCK'
-            ? 'Atur kunci layar Android untuk mengizinkan obrolan suara.'
-            : 'Android belum bisa memverifikasi izin suara.',
-      );
-    }
-  } on MissingPluginException {
-    if (context.mounted) {
-      notice(context, 'Verifikasi perangkat tidak tersedia.');
-    }
-  }
-  return false;
-}
 
 Future<void> help(BuildContext context, {Ads? ads}) => dialog(
   context,
@@ -185,7 +161,6 @@ class Preferences extends StatelessWidget {
         for (final (name, key, value) in [
           ('Musik latar', 'music', s.music),
           ('Efek suara', 'effects', s.effects),
-          ('Izin suara Room Teman', 'roomVoice', s.roomVoice),
           ('Pengingat harian', 'reminders', s.reminders.value),
         ])
           Semantics(
@@ -196,8 +171,6 @@ class Preferences extends StatelessWidget {
                 onPressed: () async {
                   if (key == 'reminders') {
                     await s.reminders.toggle();
-                  } else if (key == 'roomVoice' && !value) {
-                    await approveRoomVoice(ctx, ads);
                   } else {
                     await s.change(key, !value);
                   }
@@ -246,6 +219,15 @@ class Preferences extends StatelessWidget {
           skin: 'tombol-sekunder',
           icon: Icons.help_outline,
         ),
+        if (s.voiceAccess != VoiceAccess.off) ...[
+          gap,
+          GameButton(
+            'Kelola obrolan suara',
+            () => manageVoice(ctx, s),
+            skin: 'tombol-sekunder',
+            icon: Icons.family_restroom_rounded,
+          ),
+        ],
         if (reset != null) ...[
           gap,
           GameButton(

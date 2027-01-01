@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $target = 'ubuntu@129.226.88.24'
 $arena = 'https://rimba.129-226-88-24.sslip.io/api/games/snakes/health'
 $scriptFile = Join-Path $PSScriptRoot 'pasang_arena.sh'
-$archive = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\releases\Arena-Rimba-9.0.0.zip'
+$archive = Join-Path (Split-Path -Parent $PSScriptRoot) 'build\releases\Arena-Rimba-9.0.3.zip'
 
 function Test-RimbaOnline {
     Write-Host 'Menguji HTTPS Arena dari laptop...'
@@ -48,7 +48,7 @@ $ssh = (Get-Command -Name ssh.exe -CommandType Application).Source
 $installer = [IO.File]::ReadAllText($scriptFile).Replace("`r`n", "`n")
 $zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 if (!$installer.Contains("ZIP_SHA=$zipHash")) {
-    throw 'Paket lokal bukan paket Arena 9.0.0 yang sudah dikirim. Periksa arsip sebelum melanjutkan.'
+    throw 'Paket lokal bukan paket Arena 9.0.3 yang sudah dikirim. Periksa arsip sebelum melanjutkan.'
 }
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('rimba-' + [guid]::NewGuid().ToString('N') + '.sh')
 try {

@@ -492,7 +492,7 @@ export class Arena {
       };
     }
     check(typeof b.eventId === "string" && b.eventId.length <= 64);
-    if (s.events.some((e) => e.eventId === b.eventId)) return { ok: true };
+    if (s.events.some((e) => e.seat === seat && e.eventId === b.eventId)) return { ok: true };
     const event = {
       id: ++s.seq,
       eventId: b.eventId,
@@ -505,11 +505,15 @@ export class Arena {
       event.emote = b.emote;
       s.events.push(event);
     } else {
-      check(r.kind === "private", 403);
+      const shared = r.kind === "ranked" || r.kind === "team";
+      check(shared || r.kind === "private", 403);
+      // Pertandingan publik hanya menggunakan relai, tanpa alamat langsung antar pemain.
+      if (shared) check(process.env.TURN_SECRET, 503);
       check(typeof b.session === "string" && b.session.length === 36);
       if (b.kind === "voice") {
         const old = s.voices.find((v) => v.seat === seat);
-        check(b.join || old?.session === b.session, 409);
+        check(typeof b.enabled === "boolean");
+        check((b.join === true && b.enabled) || old?.session === b.session, 409);
         s.voices = s.voices.filter((v) => v.seat !== seat);
         if (b.enabled)
           s.voices.push({
@@ -521,6 +525,7 @@ export class Arena {
       } else {
         check(
           b.kind === "signal" &&
+            b.to !== seat &&
             s.voices.some((v) => v.seat === seat && b.session === v.session) &&
             s.voices.some((v) => v.seat === b.to && b.toSession === v.session),
           403,
@@ -531,8 +536,13 @@ export class Arena {
             typeof d.sdp === "string" &&
             d.sdp.length < 60000 &&
             d.sdp.startsWith("v=0") &&
+            /^m=audio /m.test(d.sdp) &&
             !/^m=(?!audio )/m.test(d.sdp),
         );
+        if (shared) {
+          const candidates = d.sdp.split(/\r?\n/).filter((l) => l.startsWith("a=candidate:"));
+          check(candidates.length && candidates.every((l) => / typ relay(?: |$)/.test(l)));
+        }
         s.events.push({
           ...event,
           to: b.to,

@@ -184,13 +184,6 @@ class AttendancePanel extends StatelessWidget {
         ),
       ),
       gap,
-      Text(
-        earned
-            ? '1 Room Card sudah masuk ke saldo. Terima kasih sudah hadir selama 14 hari!'
-            : 'Hadir 14 hari untuk mendapatkan 1 Room Card. Absensi otomatis sekali sehari. Hari yang terlewat tidak menghapus progres.',
-        textAlign: TextAlign.center,
-      ),
-      gap,
       GameButton('Kembali ke menu', () => Navigator.pop(context)),
     ]);
   }

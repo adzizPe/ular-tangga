@@ -7,12 +7,14 @@ import 'package:ular_tangga/multiplayer/session.dart';
 import 'package:ular_tangga/multiplayer/social.dart';
 import 'package:ular_tangga/services/audio/sound.dart';
 import 'package:ular_tangga/services/storage/settings.dart';
+import 'package:ular_tangga/screens/settings/voice_access.dart';
 
 const audioSdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
 
 class _VoiceRoom extends Fake implements Online {
-  _VoiceRoom(int seat)
+  _VoiceRoom(int seat, {String kind = 'private'})
     : room = Room({
+        'kind': kind,
         'code': '12345678',
         'hostSeat': 0,
         'seat': seat,
@@ -53,6 +55,12 @@ class _VoiceRoom extends Fake implements Online {
     'rtc': {
       'iceServers': [
         {'urls': 'stun:example.test:3478'},
+        if (room.public)
+          {
+            'urls': ['turn:example.test:3478'],
+            'credential': 'dummy',
+            'username': 'test',
+          },
       ],
     },
     'voices': [
@@ -74,6 +82,43 @@ class _VoiceRoom extends Fake implements Online {
 }
 
 void main() {
+  test('Verifikasi pengelola suara hanya menerima tanggal lengkap dan sah', () {
+    final now = DateTime(2027, 1, 1);
+    expect(adultForVoice('01012009', now), isTrue);
+    expect(adultForVoice('02012009', now), isFalse);
+    expect(adultForVoice('29022008', now), isTrue);
+    for (final invalid in [
+      '29022009',
+      '00000000',
+      '99999999',
+      '01012028',
+      '',
+      '123',
+      'abcde999',
+    ]) {
+      expect(adultForVoice(invalid, now), isNull);
+    }
+  });
+  test(
+    'Pilihan suara diingat tanpa membuka mode publik secara otomatis',
+    () async {
+      SharedPreferences.setMockInitialValues({'voice.access.v1': 'invalid'});
+      final db = await SharedPreferences.getInstance();
+      for (final option in VoiceAccess.values) {
+        final s = Settings(db);
+        if (option == VoiceAccess.off) expect(s.voiceAccess, VoiceAccess.off);
+        expect(await s.setVoiceAccess(option), isTrue);
+        expect(
+          Settings(db).allowsVoice(public: false),
+          option != VoiceAccess.off,
+        );
+        expect(
+          Settings(db).allowsVoice(public: true),
+          option == VoiceAccess.all,
+        );
+      }
+    },
+  );
   test('obrolan menerima SDP khusus audio dan menolak video serta data', () {
     expect(isVoiceSdp(audioSdp), isTrue);
     for (final kind in ['video', 'application']) {
@@ -88,24 +133,49 @@ void main() {
     'pilihan usia lama dibersihkan dan tidak mengaktifkan mikrofon',
     () async {
       for (final old in [true, false]) {
-        SharedPreferences.setMockInitialValues({'adult': old});
+        SharedPreferences.setMockInitialValues({
+          'adult': old,
+          'roomVoice': true,
+        });
         final s = Settings(await SharedPreferences.getInstance());
+        expect(s.voiceAccess, VoiceAccess.off);
         expect(s.db.containsKey('adult'), isFalse);
-        expect(s.roomVoice, isFalse);
-        await s.change('roomVoice', true);
-        expect(Settings(s.db).roomVoice, isTrue);
+        expect(s.db.containsKey('roomVoice'), isFalse);
       }
     },
   );
-  for (final seat in [0, 1]) {
+  test(
+    'Kandidat audio terlambat digabung sekali dan alamat langsung dibuang untuk Arena',
+    () {
+      const relay = 'candidate:1 1 udp 1 192.0.2.1 3478 typ relay';
+      const direct = 'candidate:2 1 udp 1 192.0.2.2 1111 typ host';
+      final result = audioDescription(
+        '${audioSdp}a=$direct\r\na=end-of-candidates\r\n',
+        [relay, relay, direct],
+        relay: true,
+      );
+      expect(result, '${audioSdp}a=$relay\r\na=end-of-candidates\r\n');
+      expect(
+        () => audioDescription(audioSdp, [direct], relay: true),
+        throwsFormatException,
+      );
+    },
+  );
+  for (final (seat, kindRoom) in [
+    (0, 'private'),
+    (1, 'private'),
+    (0, 'ranked'),
+    (1, 'team'),
+  ]) {
     testWidgets(
-      'kursi $seat menegosiasikan audio, bisu, keluar, lalu bergabung kembali',
+      '$kindRoom kursi $seat menegosiasikan audio, bisu, keluar, lalu bergabung kembali',
       (t) async {
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        final online = _VoiceRoom(seat);
+        final online = _VoiceRoom(seat, kind: kindRoom);
         final social = Social(online);
         final calls = <MethodCall>[];
+        int sent = 0, received = 0;
         final kind = seat == 0 ? 'offer' : 'answer';
         for (final channel in [
           'FlutterWebRTC.Event',
@@ -125,6 +195,23 @@ void main() {
           (c) async {
             calls.add(c);
             switch (c.method) {
+              case 'getStats':
+                return {
+                  'stats': [
+                    {
+                      'id': 'out',
+                      'type': 'outbound-rtp',
+                      'timestamp': 1,
+                      'values': {'packetsSent': sent, 'kind': 'audio'},
+                    },
+                    {
+                      'id': 'in',
+                      'type': 'inbound-rtp',
+                      'timestamp': 1,
+                      'values': {'packetsReceived': received, 'kind': 'audio'},
+                    },
+                  ],
+                };
               case 'getUserMedia':
                 return {
                   'streamId': 'mic',
@@ -154,7 +241,11 @@ void main() {
               case 'createOffer':
               case 'createAnswer':
               case 'getLocalDescription':
-                return {'type': kind, 'sdp': audioSdp};
+                return {
+                  'type': kind,
+                  'sdp':
+                      '${audioSdp}a=candidate:1 1 udp 100 192.0.2.1 3478 typ relay\r\n',
+                };
             }
             return null;
           },
@@ -163,6 +254,14 @@ void main() {
         await social.join();
         await t.pump();
         expect(social.speaking, isTrue, reason: social.message);
+        expect(social.mediaReady, isFalse);
+        final config = calls.firstWhere(
+          (c) => c.method == 'createPeerConnection',
+        );
+        expect(
+          config.arguments['configuration']['iceTransportPolicy'],
+          online.room.public ? 'relay' : 'all',
+        );
         final media = calls.firstWhere((c) => c.method == 'getUserMedia');
         expect(media.arguments['constraints']['video'], isFalse);
         final negotiation = calls.singleWhere(
@@ -176,6 +275,23 @@ void main() {
         final signal = online.sent.singleWhere((m) => m['kind'] == 'signal');
         expect(signal['description']['type'], kind);
         expect(signal['to'], 1 - seat);
+        sent = 12;
+        await messenger.handlePlatformMessage(
+          'FlutterWebRTC/peerConnectionEventpc',
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'event': 'peerConnectionState',
+            'state': 'connected',
+          }),
+          null,
+        );
+        await t.pump();
+        expect(social.mediaReady, isFalse);
+        sent = 20;
+        received = 15;
+        await t.pump(const Duration(seconds: 2));
+        expect(social.mediaReady, isTrue);
+        await t.pump(const Duration(seconds: 4));
+        expect(social.mediaReady, isFalse);
         social.toggleMic();
         await t.pump();
         expect(online.sent.last['muted'], isTrue);

@@ -1,6 +1,5 @@
 package com.games.ulartangga
 
-import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -55,33 +54,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private var micRequest: io.flutter.plugin.common.MethodChannel.Result? = null
-    private var approval: io.flutter.plugin.common.MethodChannel.Result? = null
-
-    // Kunci layar diverifikasi oleh Android. Aplikasi tidak menerima PIN atau pola.
-    @Suppress("DEPRECATION")
-    private fun approveVoice(result: io.flutter.plugin.common.MethodChannel.Result) {
-        if (approval != null) return result.success(false)
-        val device = getSystemService(KeyguardManager::class.java)
-        val prompt = device.createConfirmDeviceCredentialIntent(
-            "Izin orang tua", "Izinkan obrolan suara di Room Teman pada perangkat ini."
-        ) ?: return result.error("NO_LOCK", "Kunci layar belum aktif", null)
-        approval = result
-        try {
-            startActivityForResult(prompt, 8019)
-        } catch (_: android.content.ActivityNotFoundException) {
-            approval = null
-            result.error("UNAVAILABLE", "Verifikasi tidak tersedia", null)
-        }
-    }
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == 8019) {
-            val pending = approval
-            approval = null
-            pending?.success(resultCode == RESULT_OK)
-        } else {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
-    }
     private val mic = android.Manifest.permission.RECORD_AUDIO
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -135,7 +107,6 @@ class MainActivity : FlutterActivity() {
         io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "com.games.ulartangga/audio")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "approveVoice" -> return@setMethodCallHandler approveVoice(result)
                     "requestMic" -> {
                         if (checkSelfPermission(mic) == android.content.pm.PackageManager.PERMISSION_GRANTED)
                             return@setMethodCallHandler result.success(true)

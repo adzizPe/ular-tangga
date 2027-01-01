@@ -1,7 +1,11 @@
 """Tes lokal 4 pemain. --relay udp atau --relay tcp menguji 2 sesi privat di VPS.
 Semua sumber suara berupa nada sintetis, tanpa akses mikrofon fisik.
+--arena-local ranked/team menguji pencarian dan SDP di server lokal.
+TURN tetap menggunakan room uji privat di VPS, tanpa masuk antrean publik.
 """
 import argparse
+from http.client import HTTPConnection
+import json
 from pathlib import Path
 import subprocess
 from playwright.sync_api import sync_playwright
@@ -9,11 +13,15 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 parser.add_argument('--media-only', action='store_true')
 parser.add_argument('--relay', choices=('udp', 'tcp'))
+parser.add_argument('--arena-local', choices=('ranked','team'))
 args = parser.parse_args()
+if args.arena_local and not args.relay:
+    parser.error('--arena-local membutuhkan --relay udp atau tcp')
 root = Path(__file__).resolve().parents[1]
-server = None if args.relay else subprocess.Popen(
+server = None if args.relay and not args.arena_local else subprocess.Popen(
     ["node", "--input-type=module", "-e",
      """import {createArena} from './index.mjs';
+process.env.TURN_SECRET=crypto.randomUUID();
 const {http}=createArena(':memory:');
 http.listen(0,'127.0.0.1',()=>console.log(http.address().port));"""],
     cwd=root/"server", stdout=subprocess.PIPE, text=True)
@@ -36,9 +44,26 @@ try:
                 page.wait_for_function("document.querySelector('dialog img').naturalWidth > 0")
                 page.keyboard.press("Escape")
             print("Galeri lokal lulus. 17 gambar dapat dibuka.")
+        if args.arena_local:
+            # Hanya data pertandingan sintetis dan SDP yang ditangani di localhost.
+            # Kredensial TURN berasal dari room privat dan tidak disalin ke Node.
+            origin="https://rimba.129-226-88-24.sslip.io"
+            def match(req):
+                assert req['path']=='match' or req['path'].startswith('rooms/')
+                client=HTTPConnection('127.0.0.1',port,timeout=5)
+                try:
+                    data=json.dumps(req['body']) if req.get('body') else None
+                    client.request('POST' if data else 'GET','/api/games/snakes/'+req['path'],
+                                   body=data,headers=req['headers'])
+                    res=client.getresponse()
+                    assert res.status==200,(req['path'].split('/')[0],(req.get('body') or {}).get('kind'),res.status)
+                    return json.load(res)
+                finally:
+                    client.close()
+            page.expose_function('localMatch',match)
         page.goto(origin+'/api/games/snakes/health')
-        received=page.evaluate(r"""async transport => {
-          const size=transport?2:4;
+        received=page.evaluate(r"""async ([transport,kind]) => {
+          const size=kind==='team'?4:transport?2:4;
           const audio=new AudioContext(), base='/api/games/snakes/';
           await audio.resume();
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -51,6 +76,8 @@ try:
             osc.frequency.value=440+110*seat;
             osc.connect(dest);osc.start();
             return {seat,osc,dest,session:uuid(),stream:dest.stream,peers:{},levels:{},
+              match:(path,body)=>localMatch({path,body,
+                headers:{Authorization:'Bearer '+auth,'X-Rimba-Account':key,'Content-Type':'application/json'}}),
               async request(path,body){
                 const reply=await fetch(base+path,{method:body?'POST':'GET',
                   headers:{Authorization:'Bearer '+auth,'X-Rimba-Account':key,'Content-Type':'application/json'},
@@ -63,12 +90,29 @@ try:
           const body=p=>({name:'Uji suara '+p.seat,password:pin,capacity:size});
           let room=await people[0].request('rooms',body(people[0]));
           const path='rooms/'+room.code;
+          const closeRoom=people[0].request;
           try {
           for(const p of people.slice(1))room=await p.request(path+'/join',body(p));
           for(const p of people)room=await p.request(path+'/actions',{action:'ready',actionId:uuid(),revision:room.revision,ready:true});
           room=await people[0].request(path+'/actions',{action:'start',actionId:uuid(),revision:room.revision});
           const social=(p,data)=>p.request(path+'/social',{eventId:uuid(),session:p.session,...data});
           for(const p of people)await social(p,{kind:'voice',join:true,enabled:true});
+          if(kind){
+            let state;
+            for(const p of people)state=await p.match('match',{name:'Pemain '+p.seat,capacity:size,kind});
+            if(state.status!=='playing'||state.kind!==kind) throw Error('Match gagal');
+            const local='rooms/'+state.code+'/social';
+            for(const p of people){
+              const relay=(await p.request(path+'/social?after=0')).rtc;
+              p.request=async (route,body)=>{
+                if(!route.startsWith(path+'/social'))throw Error('Bukan rute suara');
+                const data=await p.match(local+route.slice((path+'/social').length),body);
+                if(!body)data.rtc=relay;
+                return data;
+              };
+              await social(p,{kind:'voice',join:true,enabled:true});
+            }
+          }
           for(const p of people){
             const data=await p.request(path+'/social?after=0');
             if(data.voices.length!==size)throw new Error('Peserta kurang');
@@ -78,7 +122,7 @@ try:
               })).filter(s=>s.urls.length):[];
               if(transport&&!iceServers.some(s=>s.credential))throw Error('TURN belum siap');
               const pc=p.peers[q.seat]=new RTCPeerConnection({
-                iceServers,iceTransportPolicy:transport&&p.seat===0?'relay':'all'
+                iceServers,iceTransportPolicy:transport?'relay':'all'
               });
               pc.addTrack(p.stream.getAudioTracks()[0],p.stream);
               pc.ontrack=e=>{
@@ -143,11 +187,11 @@ try:
           } finally {
             for(const p of people)for(const pc of Object.values(p.peers))pc.close();
             await audio.close();
-            await people[0].request(path+'/actions',{action:'leave',actionId:uuid(),revision:room.revision});
+            await closeRoom(path+'/actions',{action:'leave',actionId:uuid(),revision:room.revision});
           }
-        }""", args.relay)
-        print("Media", args.relay or "lokal", "kanal masuk aktif per peserta", received, "mute dan unmute OK")
-        assert received==([1,1] if args.relay else [3,3,3,3])
+        }""", [args.relay,args.arena_local])
+        print("Media", args.arena_local or "privat",args.relay or "lokal", "kanal masuk aktif per peserta", received, "mute dan unmute OK")
+        assert received==([1,1] if args.relay and args.arena_local!='team' else [3,3,3,3])
         browser.close()
 finally:
     if server:

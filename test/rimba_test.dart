@@ -1,9 +1,92 @@
+import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ular_tangga/game/models/match_state.dart';
 import 'package:ular_tangga/services/storage/wallet.dart';
 
+class _Draw extends Fake implements Random {
+  _Draw(this.ticket);
+  final int ticket;
+  @override
+  int nextInt(int max) {
+    expect(max, 100);
+    return ticket;
+  }
+}
+
 void main() {
+  test('Peluang untuk seluruh 100 hasil Spin sesuai ekonomi harian', () {
+    final counts = <SpinReward, int>{};
+    for (var i = 0; i < 100; i++) {
+      final reward = SpinResult.draw(_Draw(i)).reward;
+      counts[reward] = (counts[reward] ?? 0) + 1;
+    }
+    expect(counts, {
+      SpinReward.zonk: 30,
+      SpinReward.oneCoin: 34,
+      SpinReward.twoCoins: 19,
+      SpinReward.fiveCoins: 5,
+      SpinReward.tenCoins: 1,
+      SpinReward.experience: 10,
+      SpinReward.card: 1,
+    });
+  });
+  for (final (slot, expected) in const [
+    (0, '1 Room Card', 0, 0, 1),
+    (1, 'Zonk', 0, 0, 0),
+    (16, '5 koin', 5, 0, 0),
+    (21, '10 EXP', 0, 10, 0),
+    (31, '2 koin', 2, 0, 0),
+    (50, 'Zonk', 0, 0, 0),
+    (65, '10 koin', 10, 0, 0),
+    (66, '1 koin', 1, 0, 0),
+  ].indexed) {
+    test(
+      'Petak $slot tepat untuk putaran gratis dan video, termasuk zonk',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'wallet.v1': '{"coins":4,"cards":1,"xp":195,"d1":1,"d":1,"f1":1}',
+        });
+        final db = await SharedPreferences.getInstance();
+        final (ticket, label, coins, xp, cards) = expected;
+        for (final bonus in [false, true]) {
+          final w = Wallet(db);
+          final result = (await w.spin(bonus: bonus, random: _Draw(ticket)))!;
+          expect(result.slot, slot);
+          expect(result.reward.label, label);
+          expect(await w.spin(bonus: bonus), isNull);
+          final stored = Wallet(db);
+          final n = bonus ? 2 : 1;
+          expect(stored.freeSpin, isFalse);
+          expect(stored.bonusSpin, !bonus);
+          expect(stored.coins, 4 + n * coins);
+          expect(stored.cards, 1 + n * cards);
+          expect(stored['xp'], 195 + n * xp);
+          expect(stored.level, xp > 0 ? 2 : 1);
+          expect(stored.dice, 1);
+          expect(stored['tempUntil'], 0);
+          expect(stored.owns('f1'), isTrue);
+          for (final item in ['d2', 'd3', 'e1']) {
+            expect(stored.owns(item), isFalse);
+          }
+        }
+      },
+    );
+  }
+  test('Hadiah dadu yang sudah diperoleh tetap berlaku', () async {
+    final until = DateTime.now()
+        .add(const Duration(hours: 3))
+        .millisecondsSinceEpoch;
+    SharedPreferences.setMockInitialValues({
+      'wallet.v1': '{"d3":1,"tempUntil":$until}',
+    });
+    final w = Wallet(await SharedPreferences.getInstance());
+    await w.spin(bonus: false, random: _Draw(1));
+    expect(w.dice, 2);
+    expect(w.owns('d3'), isTrue);
+    expect(w['tempUntil'], until);
+    expect(w.coins, 0);
+  });
   test('Klasik, Chaos, Blitz dan Survival punya aturan terpisah', () {
     expect(MatchState([5, 8]).roll(3).positions, [8, 8]);
     expect(MatchState([5, 8], variant: Variant.chaos).roll(3).positions, [

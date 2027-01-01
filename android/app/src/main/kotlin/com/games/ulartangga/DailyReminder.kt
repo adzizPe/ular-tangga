@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Build
 import java.util.Calendar
 
@@ -73,7 +74,8 @@ class DailyReminder : BroadcastReceiver() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
             else Notification.Builder(context)
-        val notification = builder.setSmallIcon(R.drawable.ic_daily_dice)
+        val notification = builder.setSmallIcon(R.drawable.ic_notification_snake)
+            .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_game))
             .setColor(0xff14644c.toInt()).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open)

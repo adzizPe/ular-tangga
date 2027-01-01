@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:ui' as ui;
 import 'package:google_mobile_ads/google_mobile_ads.dart'
     show
@@ -22,13 +23,23 @@ import 'package:ular_tangga/multiplayer/api.dart';
 import 'package:ular_tangga/multiplayer/arena.dart';
 import 'package:ular_tangga/multiplayer/session.dart';
 import 'package:ular_tangga/screens/gameplay/game.dart';
+import 'package:ular_tangga/screens/main_menu/rewards.dart';
 import 'package:ular_tangga/screens/online_lobby/lobby.dart';
+import 'package:ular_tangga/services/storage/wallet.dart';
+import 'package:ular_tangga/widgets/rimba.dart' show dialog;
 import 'package:ular_tangga/services/audio/sound.dart';
 import 'package:ular_tangga/services/storage/settings.dart';
 import 'package:ular_tangga/services/storage/attendance.dart';
 import 'package:ular_tangga/widgets/player_card.dart';
 
 const shot = ValueKey('shot');
+
+class _SpinTicket extends Fake implements Random {
+  _SpinTicket(this.ticket);
+  final int ticket;
+  @override
+  int nextInt(int max) => ticket;
+}
 
 void checkFourSeats(WidgetTester t, {int self = 0}) {
   expect(find.byTooltip('Emote lainnya'), findsNothing);
@@ -72,6 +83,7 @@ class _NoSession extends Fake implements Vault {
 }
 
 class _RoomFixture extends Fake implements Api {
+  String kind = 'private';
   int rolls = 0;
   bool closed = false;
   int leaves = 0;
@@ -98,6 +110,7 @@ class _RoomFixture extends Fake implements Api {
     final game = MatchState([25, 38, 46, 15], turn: 2);
     return {
       'code': '12345678',
+      'kind': kind,
       'capacity': 4,
       'hostSeat': 2,
       'seat': 2,
@@ -394,6 +407,61 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+  for (final (i, sector) in spinSlots.indexed) {
+    testWidgets('Spin menempatkan petak $i tepat di bawah penunjuk', (t) async {
+      final (ads, tex) = await setup(t);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      final start = spinSlots.take(i).fold<int>(0, (n, s) => n + s.weight);
+      final context = t.element(find.byType(Scaffold).first);
+      dialog<void>(context, DailySpin(ads, random: _SpinTicket(start)));
+      await t.pumpAndSettle();
+      final reward = sector.reward;
+      final icon = find.byKey(ValueKey('sector-$i'));
+      expect(
+        find.descendant(
+          of: icon,
+          matching: find.bySemanticsLabel(reward.label),
+        ),
+        findsOneWidget,
+      );
+      if (i == 2) await screenshot(t, 'rimba-spin');
+      await t.tap(find.text('Putar Gratis'));
+      await t.pump();
+      await t.pumpAndSettle();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+      final zonk = reward == SpinReward.zonk;
+      expect(find.text(zonk ? 'Belum beruntung' : 'Selamat!'), findsOneWidget);
+      expect(find.byKey(const ValueKey('prize-icon')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('prize-label')),
+          matching: find.text(reward.label),
+        ),
+        findsOneWidget,
+      );
+      if (i == 2 || i == 1) {
+        await screenshot(t, zonk ? 'spin-zonk' : 'rimba-hasil', settle: false);
+      }
+      await t.tap(find.text('Lanjutkan'));
+      await t.pumpAndSettle();
+      final wheel = find.descendant(
+        of: find.byType(DailySpin),
+        matching: find.byType(RotationTransition),
+      );
+      expect(t.getCenter(icon).dx, closeTo(t.getCenter(wheel).dx, .01));
+      expect(t.getCenter(icon).dy, lessThan(t.getCenter(wheel).dy));
+      expect(find.textContaining('bisa zonk'), findsOneWidget);
+      await screenshot(t, 'putaran-$i');
+      if (i == 2 || i == 1) {
+        await screenshot(t, zonk ? 'spin-zonk-roda' : 'spin-berhenti');
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets('menu Rimba 9 dan layar progres', (t) async {
     final (ads, tex) = await setup(t);
     await t.pumpWidget(RepaintBoundary(key: shot, child: UlarTangga(ads, tex)));
@@ -411,7 +479,21 @@ void main() {
     ]) {
       await t.tap(find.bySemanticsLabel(key));
       await t.pumpAndSettle();
-      await screenshot(t, 'rimba-$file');
+      if (key != 'Spin') await screenshot(t, 'rimba-$file');
+      if (key == 'Vs Komputer') {
+        expect(find.text('Mode:'), findsOneWidget);
+        expect(find.text('(mode biasa)'), findsOneWidget);
+        for (final v in [...Variant.values.skip(1), Variant.classic]) {
+          await t.tap(find.byTooltip('Mode berikutnya'));
+          await t.pumpAndSettle();
+          expect(find.text(v.label), findsOneWidget);
+          expect(find.text(v.info), findsOneWidget);
+          if (v == Variant.blitz) await screenshot(t, 'pilih-blitz');
+        }
+        await t.tap(find.byTooltip('Mode sebelumnya'));
+        await t.pumpAndSettle();
+        expect(find.text(Variant.team.label), findsOneWidget);
+      }
       if (key == 'Spin') {
         expect(find.text('Peluang hadiah'), findsNothing);
         final messenger =
@@ -428,7 +510,7 @@ void main() {
         );
         await t.tap(find.text('Putar Gratis'));
         await t.pump();
-        for (var i = 0; i < 220; i++) {
+        for (var i = 0; i < 244; i++) {
           await t.pump(const Duration(milliseconds: 16));
         }
         expect(ticks.length, inInclusiveRange(32, 40));
@@ -436,9 +518,10 @@ void main() {
           ticks.last.difference(ticks[ticks.length - 2]),
           greaterThan(ticks[2].difference(ticks[1])),
         );
-        expect(find.text('Selamat!'), findsOneWidget);
+        final zonk = find.text('Belum beruntung').evaluate().isNotEmpty;
+        expect(find.text('Selamat!'), zonk ? findsNothing : findsOneWidget);
+        expect(find.byKey(const ValueKey('prize-icon')), findsOneWidget);
         expect(ads.sound.settings.wallet.freeSpin, isFalse);
-        await screenshot(t, 'rimba-hasil', settle: false);
         await t.tap(find.text('Lanjutkan'));
         await t.pumpAndSettle();
         await t.runAsync(() => tex.load(ads.sound.settings.wallet.dice));
@@ -526,6 +609,7 @@ void main() {
       await loadImages(t);
       expect(find.text('Absensi harian'), findsOneWidget);
       expect(find.text('Hari 1–7'), findsOneWidget);
+      expect(find.textContaining('Absensi otomatis sekali'), findsNothing);
       expect(find.text('Hari 8–14'), findsOneWidget);
       expect(
         find.text('Hadiah hari ke-14 terbuka!'),
@@ -671,6 +755,71 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'Mikrofon Tim 2 vs 2 tersedia tanpa Room Card dan tetap mati sampai disetujui',
+    (t) async {
+      final (ads, tex) = await setup(t);
+      final fixture = _RoomFixture()
+        ..kind = 'team'
+        ..rolls = 1;
+      final o = Online(fixture, _NoSession(), automatic: false);
+      await t.pumpWidget(
+        RepaintBoundary(key: shot, child: UlarTangga(ads, tex)),
+      );
+      await loadImages(t);
+      Navigator.of(t.element(find.byType(Scaffold))).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Lobby(ads, tex, createOnline: () => o),
+        ),
+      );
+      await t.pumpAndSettle();
+      await o.enter('match', 'Ayu', 4, kind: 'team');
+      await t.pumpAndSettle();
+      expect(o.room!.public, isTrue);
+      expect(fixture.mic, isNull);
+      expect(ads.sound.settings.wallet.cards, 0);
+      final settings = ads.sound.settings;
+      await settings.setVoiceAccess(VoiceAccess.friends);
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      expect(find.text('Gabung suara?'), findsNothing);
+      expect(find.text('Hanya Room Teman • Aktif'), findsOneWidget);
+      await t.tap(find.text('Semua mode online'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), '01012020');
+      await t.tap(find.text('Simpan akses'));
+      await t.pumpAndSettle();
+      expect(find.text('Akses belum aktif'), findsOneWidget);
+      expect(fixture.mic, isNull);
+      expect(settings.voiceAccess, VoiceAccess.friends);
+      await t.tap(find.text('Kembali'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Semua mode online'));
+      await t.pumpAndSettle();
+      expect(find.text('Semua mode online'), findsOneWidget);
+      await t.enterText(find.byType(TextField), '01011990');
+      await t.tap(find.text('Simpan akses'));
+      await t.pumpAndSettle();
+      expect(settings.voiceAccess, VoiceAccess.all);
+      expect(find.text('Gabung suara?'), findsOneWidget);
+      expect(fixture.mic, isNull);
+      await t.tap(find.text('Batal'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('lawan yang belum kamu kenal'),
+        findsOneWidget,
+      );
+      await screenshot(t, 'mic-arena');
+      await t.tap(find.text('Batal'));
+      await t.pumpAndSettle();
+      expect(fixture.mic, isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('Arena dan Room Teman terpisah, saldo tampil di kedua tab', (
     t,
   ) async {
@@ -685,6 +834,7 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.text('Cari Lawan'), findsOneWidget);
+    expect(find.text('Nickname'), findsOneWidget);
     expect(find.text('Tim 2 vs 2'), findsOneWidget);
     expect(find.text('Buat Room'), findsNothing);
     expect(find.text('0 Room Card'), findsOneWidget);
@@ -1029,6 +1179,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Main Online'));
       await t.pumpAndSettle();
       expect(find.text('Usia pemain'), findsNothing);
+      expect(find.text('Izin suara Room Teman'), findsNothing);
       expect(ads.consented, false);
       expect(find.textContaining('belum dikonfigurasi'), findsOneWidget);
       await screenshot(t, 'tanpa-server');
@@ -1096,6 +1247,7 @@ void main() {
       await t.tap(find.text('Pengaturan'));
       await t.pumpAndSettle();
       expect(find.text('Usia pemain'), findsNothing);
+      expect(find.text('Izin suara Room Teman'), findsNothing);
       expect(find.textContaining('Lisensi'), findsNothing);
       final studio = find.text('Azurium Digital Studio');
       expect(studio, findsOneWidget);
@@ -1363,7 +1515,7 @@ void main() {
       messenger.setMockMethodCallHandler(Sound.channel, (call) async {
         if (call.method == 'approveVoice') {
           approvals++;
-          return approvals > 1;
+          return false;
         }
         if (call.method == 'requestMic') {
           requests++;
@@ -1374,19 +1526,49 @@ void main() {
       addTearDown(
         () => messenger.setMockMethodCallHandler(Sound.channel, null),
       );
-      for (var i = 0; i < 3; i++) {
+      final settings = ads.sound.settings;
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'akses-obrolan');
+      await t.tap(find.text('Batal'));
+      await t.pumpAndSettle();
+      expect(requests, 0);
+      expect(settings.voiceAccess, VoiceAccess.off);
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Hanya Room Teman'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'verifikasi-suara');
+      await t.enterText(find.byType(TextField), '31111990');
+      await t.tap(find.text('Simpan akses'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Periksa tanggal'), findsOneWidget);
+      await t.enterText(find.byType(TextField), '01011990');
+      await t.tap(find.text('Simpan akses'));
+      await t.pumpAndSettle();
+      expect(requests, 0);
+      expect(fixture.mic, isNull);
+      expect(Settings(settings.db).voiceAccess, VoiceAccess.friends);
+      for (final key in settings.db.getKeys()) {
+        expect(settings.db.get(key).toString(), isNot(contains('01011990')));
+      }
+      await t.tap(find.text('Batal'));
+      await t.pumpAndSettle();
+      for (var i = 1; i <= 2; i++) {
         await t.tap(find.byTooltip('Gabung suara'));
         await t.pumpAndSettle();
         expect(find.text('Usia dalam tahun'), findsNothing);
         expect(find.text('Gabung suara?'), findsOneWidget);
-        if (i == 0) await screenshot(t, 'gabung-suara');
+        expect(find.textContaining('kunci layar'), findsNothing);
+        expect(find.text('Tanggal lahir'), findsNothing);
+        if (i == 1) await screenshot(t, 'gabung-suara');
         await t.tap(find.text('Gabung'));
         await t.pumpAndSettle();
-        expect(ads.sound.settings.roomVoice, i > 0);
+        expect(ads.sound.settings.db.containsKey('roomVoice'), isFalse);
         expect(requests, i);
         expect(ads.sound.voice, isFalse);
       }
-      expect(approvals, 2);
+      expect(approvals, 0);
       messenger.setMockMethodCallHandler(
         const MethodChannel('FlutterWebRTC.Event'),
         (_) async => null,
@@ -1425,6 +1607,27 @@ void main() {
       expect(find.byTooltip('Aktifkan mikrofon'), findsOneWidget);
       expect(find.byTooltip('Dengarkan pemain'), findsOneWidget);
       await screenshot(t, 'mic-bisu');
+      await t.tap(find.byTooltip('Pengaturan'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'kelola-suara');
+      await t.tap(find.text('Kelola obrolan suara'));
+      await t.pumpAndSettle();
+      await screenshot(t, 'cabut-suara');
+      await t.tap(find.text('Nonaktifkan obrolan'));
+      await t.pumpAndSettle();
+      expect(settings.voiceAccess, VoiceAccess.off);
+      expect(ads.sound.voice, isFalse);
+      expect(fixture.mic, isNull);
+      await t.tap(find.byTooltip('Tutup').last);
+      await t.pumpAndSettle();
+      await settings.setVoiceAccess(VoiceAccess.all);
+      expect(fixture.mic, isNull);
+      await t.tap(find.byTooltip('Gabung suara'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gabung'));
+      await t.pumpAndSettle();
+      expect(approvals, 0);
+      expect(ads.sound.voice, isTrue);
       for (final size in [
         const Size(320, 568),
         const Size(568, 320),
@@ -1442,7 +1645,7 @@ void main() {
         checkFourSeats(t, self: 2);
         expect(t.takeException(), isNull);
       }
-      await ads.sound.settings.change('roomVoice', false);
+      await t.tap(find.byTooltip('Keluar suara'));
       await t.pumpAndSettle();
       expect(fixture.mic, isNull);
       expect(ads.sound.voice, isFalse);

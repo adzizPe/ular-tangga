@@ -70,9 +70,7 @@ test("dua perangkat melalui HTTP dan Socket.IO, otorisasi dan retry aksi", async
   assert.equal((await act()).game.rolls, 1);
   assert.throws(() => arena.seat(second.code, "wrong"), { status: 403 });
   const [room, m] = arena.seat(first.code, p.token);
-  assert.throws(() => arena.social(room, m, { eventId: "no", kind: "voice" }), {
-    status: 403,
-  });
+  assert.throws(() => arena.social(room, m, { eventId: "no", kind: "voice" }));
   assert.equal(JSON.stringify(first).includes(p.secret), false);
 });
 test("keluar saat bermain menutup room bagi setiap kursi, termasuk tuan rumah", () => {
@@ -229,3 +227,39 @@ test("pencarian dibatalkan dan room tanpa lawan kedaluwarsa", () => {
   a.cancel(p.id);
   assert.equal([...a.cups.values()][0].players.length, 0);
 });
+
+for (const kind of ["ranked", "team"]) {
+  test("Suara " + kind + " hanya lewat relai antar anggota aktif", (t) => {
+    const old = process.env.TURN_SECRET;
+    const a = new Arena(":memory:");
+    t.after(() => {
+      a.db.close();
+      if (old === undefined) delete process.env.TURN_SECRET;
+      else process.env.TURN_SECRET = old;
+    });
+    const people = Array.from({ length: kind === "team" ? 4 : 2 }, (_, i) => user(a,i));
+    const {code} = people.map(p => join(a,p,kind)).at(-1);
+    const send = (p,b) => a.social(...a.seat(code,p.token), b && {eventId:randomUUID(), session:p.session,...b});
+    const [p,q]=people;
+    delete process.env.TURN_SECRET;
+    const joinAudio = x => {
+      x.session=randomUUID();
+      send(x,{kind:"voice",enabled:true,join:true});
+    };
+    assert.throws(()=>joinAudio(p),{status:503});
+    process.env.TURN_SECRET=randomBytes(32).toString("hex");
+    joinAudio(p);
+    assert.equal(send(q).rtc.iceServers.length,1);
+    people.slice(1).forEach(joinAudio);
+    assert.equal(send(p).voices.length,people.length);
+    const sdp="v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=candidate:1 1 udp 12 192.0.2.1 5000 typ ";
+    const offer = (type) => send(p, {kind:"signal", to:1, toSession:q.session,description:{type:"offer",sdp:sdp+type+"\r\n"}});
+    assert.throws(()=>offer("host"));
+    assert.throws(()=>offer("relay\r\nm=video 9"));
+    offer("relay");
+    assert.equal(send(q).events.length,1);
+    for (const other of people.filter(x=>x!==q)) assert.equal(send(other).events.length,0);
+    send(q,{kind:"voice",enabled:false});
+    assert.throws(()=>offer("relay"),{status:403});
+  });
+}

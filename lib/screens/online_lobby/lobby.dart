@@ -44,7 +44,6 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.ads.sound.settings.addListener(_voicePermission);
     name.text = widget.ads.sound.settings.wallet.nickname;
     if (widget.createOnline != null) {
       _init(false);
@@ -123,13 +122,6 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
     ),
   );
 
-  void _voicePermission() {
-    if (!widget.ads.sound.settings.roomVoice &&
-        (social?.speaking == true || social?.joining == true)) {
-      social!.leave();
-    }
-  }
-
   void _sound() {
     final sound = widget.ads.sound;
     sound.voice = social!.speaking || social!.joining;
@@ -184,7 +176,6 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.ads.sound.settings.removeListener(_voicePermission);
     online?.removeListener(_updated);
     social?.dispose();
     online?.dispose();
@@ -326,7 +317,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
           gap,
           const Text('Juara mendapat 100 koin dan bingkai Mahkota.'),
           gap,
-          field('Nama samaran', name, 24),
+          field('Nickname', name, 24),
           gap,
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -397,7 +388,7 @@ class _LobbyState extends State<Lobby> with WidgetsBindingObserver {
                 ],
               ),
               gap,
-              field('Nama samaran', name, 24),
+              field('Nickname', name, 24),
               const SizedBox(height: 14),
               Row(
                 children: [

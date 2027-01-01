@@ -1,3 +1,3 @@
 <id-ID>
-Titik merah di menu kini menandai Spin gratis, misi yang baru selesai, dan Room Card harian yang bisa kamu klaim. Aktifkan Pengingat harian di Pengaturan untuk mendapat ajakan bermain dan kabar hadiah sekitar pukul 18.00 waktu setempat.
+Obrolan suara kini bisa digunakan tanpa membuka kunci layar. Orang dewasa dapat mengatur akses khusus Room Teman atau semua mode online. Pilihan disimpan di perangkat. Mikrofon tetap mati sampai kamu memilih Gabung.
 </id-ID>
